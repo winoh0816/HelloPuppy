@@ -150,6 +150,15 @@ CREATE TABLE IF NOT EXISTS images (
     created_at TEXT NOT NULL DEFAULT {NOW}
 );
 
+-- 소셜 로그인(카카오) 계정과 우리 계정의 연결. 같은 카카오 계정은 항상 같은 users 행으로 로그인한다.
+CREATE TABLE IF NOT EXISTS oauth_accounts (
+    provider TEXT NOT NULL,
+    provider_user_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT {NOW},
+    PRIMARY KEY (provider, provider_user_id)
+);
+
 -- 디스크가 유지되지 않는 서버(HELLOPUPPY_MEDIA_STORE=db)에서만 쓴다: 사진 바이트를 images.storage_path('db/...')로 찾는다.
 CREATE TABLE IF NOT EXISTS image_blobs (
     storage_path TEXT PRIMARY KEY,
