@@ -43,18 +43,57 @@
         <button type="button" class="start-guest" id="startGuest">로그인 없이 둘러보기</button>
     </main>
 </div>
+<script src="assets/js/api-client.js"></script>
 <script>
     (function () {
         "use strict";
         const notice = document.getElementById("startNotice");
-        const names = { kakao: "카카오", google: "Google" };
-        // 소셜 로그인은 앱 키(카카오 디벨로퍼스, Google Cloud)를 등록한 뒤 연결한다. 그 전까지는 안내만 보여 준다.
-        document.querySelectorAll("[data-provider]").forEach((button) => {
-            button.addEventListener("click", () => {
-                notice.textContent = `${names[button.dataset.provider]} 로그인은 준비 중이에요. 지금은 이메일로 가입해 주세요.`;
-                notice.hidden = false;
-            });
+        const kakaoButton = document.querySelector('[data-provider="kakao"]');
+        const googleButton = document.querySelector('[data-provider="google"]');
+        // 카카오 로그인 (서버 방식). REST API 키는 로그인 주소에 들어가는 공개 값이고, 클라이언트 시크릿은 서버에만 있다.
+        const KAKAO_REST_API_KEY = "4c22b6760600887506ad8c5f57b5a8d0";
+        const redirectUri = location.origin + location.pathname;  // 카카오 디벨로퍼스에 등록한 리다이렉트 URI 와 같아야 한다
+
+        function say(text) {
+            notice.textContent = text;
+            notice.hidden = !text;
+        }
+
+        kakaoButton.addEventListener("click", () => {
+            const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+            sessionStorage.setItem("helloPuppyKakaoState", state);
+            const query = new URLSearchParams({ response_type: "code", client_id: KAKAO_REST_API_KEY, redirect_uri: redirectUri, state });
+            location.href = `https://kauth.kakao.com/oauth/authorize?${query}`;
         });
+        googleButton.addEventListener("click", () => say("Google 로그인은 준비 중이에요. 카카오나 이메일로 시작해 주세요."));
+
+        // 카카오에서 돌아온 경우: start.html?code=...&state=...  (취소하면 ?error=access_denied)
+        const params = new URLSearchParams(location.search);
+        if (params.has("code") || params.has("error")) {
+            const expected = sessionStorage.getItem("helloPuppyKakaoState");
+            sessionStorage.removeItem("helloPuppyKakaoState");
+            history.replaceState(null, "", location.pathname);  // 주소창에서 일회용 코드를 지운다
+            if (params.has("error")) {
+                say(params.get("error") === "access_denied" ? "카카오 로그인을 취소했어요." : "카카오 로그인에 실패했어요. 다시 시도해 주세요.");
+            } else if (!expected || params.get("state") !== expected) {
+                say("로그인 요청이 올바르지 않아요. 카카오로 시작하기를 다시 눌러 주세요.");
+            } else {
+                kakaoButton.disabled = true;
+                say("카카오 계정을 확인하고 있어요… (처음 접속이면 서버가 깨어나는 데 15초쯤 걸려요)");
+                window.HelloPuppyAPI.request("/api/auth/kakao", {
+                    method: "POST",
+                    body: JSON.stringify({ code: params.get("code"), redirect_uri: redirectUri })
+                }).then((result) => {
+                    window.HelloPuppyAPI.setToken(result.access_token);
+                    say(`${result.user.display_name}님, 환영해요!`);
+                    location.replace("index.html");
+                }).catch((error) => {
+                    kakaoButton.disabled = false;
+                    say(error.message || "카카오 로그인에 실패했어요.");
+                });
+            }
+        }
+
         document.getElementById("startGuest").addEventListener("click", () => {
             sessionStorage.setItem("helloPuppyGuest", "1");
             location.href = "index.html";

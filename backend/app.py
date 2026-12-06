@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import purchases, receipt, storage, verification
+from . import kakao, purchases, receipt, storage, verification
 from .database import Connection, close_pool, db_connection, init_db, transaction
 from .health import (
     LIVING_ENVIRONMENTS, PROGRESSIONS, REGISTRATION_TYPES, SHARE_SCOPES, SPECIES,
@@ -121,6 +121,11 @@ class RegisterRequest(BaseModel):
     email: str = Field(min_length=5, max_length=254)
     password: str = Field(min_length=10, max_length=128)
     display_name: str = Field(min_length=1, max_length=80)
+
+
+class KakaoLoginRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=2000)
+    redirect_uri: str = Field(min_length=1, max_length=500)
 
 
 class LoginRequest(BaseModel):
@@ -325,6 +330,30 @@ def health() -> dict[str, Any]:
     }
 
 
+def _create_user(db: Connection, email: str, display_name: str, salt: bytes, digest: bytes) -> int:
+    """A new account with its empty pet profile and points account (shared by e-mail sign-up and Kakao login)."""
+    user_id = int(db.execute(
+        "INSERT INTO users(email,display_name,password_salt,password_hash) VALUES(%s,%s,%s,%s) RETURNING id",
+        (email, display_name, salt, digest)
+    ).fetchone()["id"])
+    db.execute("INSERT INTO pets(user_id) VALUES(%s)", (user_id,))
+    db.execute("INSERT INTO points_accounts(user_id,balance) VALUES(%s,%s)", (user_id, STARTING_POINTS))
+    if STARTING_POINTS:
+        db.execute(
+            "INSERT INTO points_ledger(user_id,delta,balance_after,reason,reference) VALUES(%s,%s,%s,%s,%s)",
+            (user_id, STARTING_POINTS, STARTING_POINTS, "신규 가입 기본 포인트", f"signup:{user_id}")
+        )
+    db.execute("INSERT INTO audit_logs(user_id,action,entity_type,entity_id) VALUES(%s,%s,%s,%s)", (user_id, "register", "user", user_id))
+    return user_id
+
+
+def _session_response(db: Connection, user_id: int) -> dict[str, Any]:
+    access_token = create_session(db, user_id)
+    user = db.execute("SELECT id,email,display_name,created_at FROM users WHERE id=%s", (user_id,)).fetchone()
+    points = db.execute("SELECT balance FROM points_accounts WHERE user_id=%s", (user_id,)).fetchone()
+    return {"access_token": access_token, "token_type": "bearer", "user": dict(user), "points": int(points["balance"]) if points else 0}
+
+
 @app.post("/api/auth/register")
 def register(request: RegisterRequest) -> dict[str, Any]:
     email = request.email.lower()
@@ -333,23 +362,42 @@ def register(request: RegisterRequest) -> dict[str, Any]:
     salt, digest = hash_password(request.password)
     try:
         with transaction() as db:
-            user_id = int(db.execute(
-                "INSERT INTO users(email,display_name,password_salt,password_hash) VALUES(%s,%s,%s,%s) RETURNING id",
-                (email, request.display_name, salt, digest)
-            ).fetchone()["id"])
-            db.execute("INSERT INTO pets(user_id) VALUES(%s)", (user_id,))
-            db.execute("INSERT INTO points_accounts(user_id,balance) VALUES(%s,%s)", (user_id, STARTING_POINTS))
-            if STARTING_POINTS:
-                db.execute(
-                    "INSERT INTO points_ledger(user_id,delta,balance_after,reason,reference) VALUES(%s,%s,%s,%s,%s)",
-                    (user_id, STARTING_POINTS, STARTING_POINTS, "신규 가입 기본 포인트", f"signup:{user_id}")
-                )
-            access_token = create_session(db, user_id)
-            db.execute("INSERT INTO audit_logs(user_id,action,entity_type,entity_id) VALUES(%s,%s,%s,%s)", (user_id, "register", "user", user_id))
-            user = db.execute("SELECT id,email,display_name,created_at FROM users WHERE id=%s", (user_id,)).fetchone()
+            user_id = _create_user(db, email, request.display_name, salt, digest)
+            return _session_response(db, user_id)
     except psycopg.errors.UniqueViolation as error:
         raise HTTPException(status_code=409, detail="이미 등록된 이메일입니다.") from error
-    return {"access_token": access_token, "token_type": "bearer", "user": dict(user), "points": STARTING_POINTS}
+
+
+@app.post("/api/auth/kakao")
+async def kakao_login(request: KakaoLoginRequest) -> dict[str, Any]:
+    """Kakao Login: the browser comes back from Kakao with ?code=..., and gets our own session token here.
+
+    The same Kakao account always signs in to the same HelloPuppy account. A Kakao account with a verified e-mail that
+    matches an existing account is linked to it; otherwise a new account is made (no password: e-mail login stays off
+    because the stored password is random).
+    """
+    try:
+        profile = await run_in_threadpool(kakao.login, request.code, request.redirect_uri)
+    except kakao.KakaoError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    with transaction() as db:
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"kakao:{profile.kakao_id}",))  # double-click safe
+        linked = db.execute("SELECT user_id FROM oauth_accounts WHERE provider='kakao' AND provider_user_id=%s",
+                            (profile.kakao_id,)).fetchone()
+        if linked:
+            user_id = int(linked["user_id"])
+        else:
+            existing = db.execute("SELECT id FROM users WHERE email=%s", (profile.email,)).fetchone() if profile.email else None
+            if existing:
+                user_id = int(existing["id"])
+            else:
+                salt, digest = hash_password(secrets.token_urlsafe(32))
+                email = profile.email or f"kakao-{profile.kakao_id}@kakao.hellopuppy"
+                user_id = _create_user(db, email, profile.nickname, salt, digest)
+            db.execute("INSERT INTO oauth_accounts(provider,provider_user_id,user_id) VALUES('kakao',%s,%s)",
+                       (profile.kakao_id, user_id))
+        db.execute("INSERT INTO audit_logs(user_id,action,entity_type,entity_id) VALUES(%s,%s,%s,%s)", (user_id, "login_kakao", "user", user_id))
+        return _session_response(db, user_id)
 
 
 def _client_ip(http: Request) -> str:
