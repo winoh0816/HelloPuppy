@@ -305,9 +305,9 @@
             let imageId = null;
             if (photo) {
                 // big phone photos upload slowly on mobile data: shrink anything over 8MB first
-                const upload = await api.shrinkPhoto(photo, 8 * 1024 * 1024);
+                const photoToSend = await api.shrinkPhoto(photo, 8 * 1024 * 1024);
                 const form = new FormData();
-                form.append("photo", upload, upload.name);
+                form.append("photo", photoToSend, photoToSend.name);
                 const upload = await api.request("/api/uploads?purpose=community", { method: "POST", body: form });
                 imageId = upload.image_id;
             }
