@@ -44,9 +44,9 @@ jobs:
           missing=$(grep -L "HELLOPUPPY_API_BASE = " _site/*.html || true)
           if [ -n "$missing" ]; then echo "::error::API 주소를 넣지 못한 페이지: $missing"; exit 1; fi
           echo "API 주소: ${API_BASE%/}"
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
