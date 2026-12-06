@@ -3887,3 +3887,121 @@ p {
 .receipt-log-actions[hidden] {
     display: none;
 }
+
+/* ---------- 시작 화면 (start.html): 처음 접속하면 여기서 로그인 방법을 고른다 ---------- */
+.start-screen {
+    padding-bottom: 0;
+    display: flex;
+    background: linear-gradient(180deg, #fff3e8 0%, var(--cream) 45%, var(--green-light) 100%);
+}
+.start-main {
+    flex: 1;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 28px 32px;
+    text-align: center;
+}
+.start-hero {
+    width: 168px;
+    height: auto;
+    margin-bottom: 8px;
+}
+.start-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 40px;
+    font-weight: 900;
+    letter-spacing: -1px;
+    color: var(--coral-deep);
+}
+.start-title img {
+    width: 34px;
+    height: 34px;
+}
+.start-slogan {
+    margin: 14px 0 36px;
+    font-size: 17px;
+    line-height: 1.55;
+    color: var(--brown);
+}
+.start-actions {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.start-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 54px;
+    border-radius: 16px;
+    border: 0;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    text-decoration: none;
+    cursor: pointer;
+}
+.start-btn:active {
+    transform: scale(.985);
+}
+.start-btn svg,
+.start-btn img {
+    width: 22px;
+    height: 22px;
+    flex: none;
+}
+.start-btn-kakao {
+    background: #FEE500;
+    color: rgba(0, 0, 0, .85);
+}
+.start-btn-google {
+    background: #fff;
+    color: #1f1f1f;
+    border: 1px solid #dadce0;
+}
+.start-btn-email {
+    background: var(--coral-deep);
+    color: #fff;
+}
+.start-btn-email img {
+    filter: brightness(0) invert(1);
+}
+.start-login {
+    margin: 22px 0 0;
+    font-size: 14px;
+    color: var(--muted);
+}
+.start-login a {
+    color: var(--coral-deep);
+    font-weight: 800;
+    margin-left: 4px;
+}
+.start-notice {
+    margin: 14px 0 0;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: #fff;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--ink);
+}
+.start-guest {
+    margin-top: 18px;
+    background: none;
+    border: 0;
+    font: inherit;
+    font-size: 13px;
+    color: var(--muted);
+    text-decoration: underline;
+    cursor: pointer;
+}

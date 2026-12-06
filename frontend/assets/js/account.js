@@ -19,7 +19,8 @@
     }
 
     tabs.forEach((tab) => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
-    setMode("login");
+    // start.html 의 "이메일로 직접 가입하기"는 ?mode=register 로 연다
+    setMode(new URLSearchParams(location.search).get("mode") === "register" ? "register" : "login");
     logout.addEventListener("click", () => window.HelloPuppyAPI.logout());
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -32,7 +33,7 @@
                 : await window.HelloPuppyAPI.login(data);
             window.HelloPuppyAPI.setToken(result.access_token);
             status.textContent = `로그인되었습니다. 현재 포인트 ${result.points ?? ""}P`;
-            window.setTimeout(() => { window.location.href = "mypage.html"; }, 500);
+            window.setTimeout(() => { window.location.href = "index.html"; }, 500);
         } catch (error) {
             status.textContent = error.message;
         } finally {

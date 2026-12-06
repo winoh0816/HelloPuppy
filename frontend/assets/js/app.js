@@ -209,13 +209,13 @@ function previewVerificationPhoto(event, activity) {
     const [statusId, previewId] = PHOTO_PREVIEW_IDS[activity];
     const status = document.getElementById(statusId);
     const preview = document.getElementById(previewId);
-    if (!file.type.startsWith("image/")) {
+    if (!window.HelloPuppyAPI.isPhoto(file)) {
         if (status) status.textContent = "이미지 파일을 선택해 주세요.";
         event.target.value = "";
         return;
     }
-    if (file.size > 12 * 1024 * 1024) {
-        if (status) status.textContent = "사진은 12MB 이하로 선택해 주세요.";
+    if (file.size > 60 * 1024 * 1024) {  // larger photos are shrunk before upload (verifyActivityPhoto)
+        if (status) status.textContent = "사진이 너무 커요. 60MB 이하로 선택해 주세요.";
         event.target.value = "";
         return;
     }
@@ -288,7 +288,10 @@ async function verifyActivityPhoto(activity, inputId, statusId, endpoint = `/api
     }
     if (scanLine) scanLine.style.display = "block";
     try {
-        const form = new FormData(); form.append("photo", file, file.name);
+        // the server accepts up to 12MB: shrink bigger phone photos first
+        const upload = await window.HelloPuppyAPI.shrinkPhoto(file, 12 * 1024 * 1024);
+        if (upload.size > 12 * 1024 * 1024) throw new Error("사진이 12MB를 넘어요. 카메라 설정에서 해상도를 낮추거나 다른 사진을 골라 주세요.");
+        const form = new FormData(); form.append("photo", upload, upload.name);
         Object.entries(extraFields).forEach(([key, value]) => form.append(key, value));
         const token = window.HelloPuppyAPI.token();
         const response = await fetch(`${VERIFICATION_API_BASE}${endpoint}`, {

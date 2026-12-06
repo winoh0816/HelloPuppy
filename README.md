@@ -7,7 +7,8 @@
 ```text
 HelloPuppy/
 ├── frontend/                 # 정적 웹 프론트엔드
-│   ├── index.html             # 홈 진입점
+│   ├── start.html             # 시작 화면 (카카오, Google, 이메일로 시작하기). 로그인 전에는 홈 대신 여기서 시작
+│   ├── index.html             # 홈
 │   ├── auth.html              # 산책 인증
 │   ├── feeding.html           # 급여 인증
 │   ├── health.html            # 보호자 건강기록(PHR), 병원 공유, FHIR 내보내기
