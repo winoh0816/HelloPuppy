@@ -1,0 +1,56 @@
+# 백엔드 API (AI 모델 포함)를 Modal 에 배포한다: deploy/modal_app.py
+# main 에 backend/ 나 deploy/modal_app.py 변경이 병합될 때마다 자동으로 다시 배포된다.
+# 필요한 저장소 Secrets: MODAL_TOKEN_ID, MODAL_TOKEN_SECRET (modal token new 로 만든 토큰)
+# DB 주소는 Modal 쪽 secret "hellopuppy-db" 에 있으므로 GitHub 에는 두지 않는다.
+name: modal
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - backend/**
+      - deploy/modal_app.py
+      - .github/workflows/modal.yml
+  workflow_dispatch:
+
+concurrency:
+  group: modal-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # backend/models/ 의 큰 모델 파일은 git 에 없고, Modal 이미지를 만들 때 내려받는다
+          sparse-checkout: |
+            backend
+            deploy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 토큰 확인
+        id: token
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "::notice::MODAL_TOKEN_ID / MODAL_TOKEN_SECRET 저장소 Secrets 가 없어 Modal 배포를 건너뜁니다."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.token.outputs.ok == 'true'
+        run: pip install modal
+      - if: steps.token.outputs.ok == 'true'
+        run: python -m modal deploy deploy/modal_app.py   # -m: 저장소 루트가 import 경로에 들어가 backend 패키지를 찾는다
+      - name: 배포 확인 (/health)
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          for i in 1 2 3; do
+            curl -fsS -m 240 https://winoh0816--hellopuppy-api-api.us-east.modal.run/health && exit 0
+            sleep 10
+          done
+          exit 1

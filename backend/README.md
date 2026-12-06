@@ -263,29 +263,36 @@ docker compose run --rm api python -m backend.tools.download_verification_models
 - HTTPS는 compose 앞단의 리버스 프록시(Caddy, 클라우드 로드밸런서 등)에서 처리하세요. 병원 공유 링크를 다른 기기에서 열려면 HTTPS 주소가 필요합니다.
 - 포트는 `HELLOPUPPY_PORT`로, 허용할 프론트 주소는 `HELLOPUPPY_FRONTEND_ORIGIN`으로 바꿉니다.
 
-## 무료 URL 배포 (GitHub Pages + Render + Neon)
+## 무료 URL 배포 (GitHub Pages + Modal + Neon)
 
-모두 무료 요금제로, 카드 등록 없이 공개 주소를 받는 구성입니다.
+AI 사진 판별과 영수증 OCR까지 모두 동작하는 공개 주소 구성입니다.
 
 | 부분 | 서비스 | 주소 | 설정 |
 |---|---|---|---|
 | 프론트엔드 | GitHub Pages | https://winoh0816.github.io/HelloPuppy/ | `.github/workflows/pages.yml` |
-| 백엔드 API | Render 무료 웹 서비스 | https://hellopuppy-api.onrender.com (이름이 겹치면 Render가 바꿔 줌) | `render.yaml` |
-| DB | Neon 무료 PostgreSQL | (접속 주소만 Render에 입력) | `HELLOPUPPY_DATABASE_URL` |
+| 백엔드 API (AI 포함) | Modal (Starter, 매달 30달러 무료 사용량) | https://winoh0816--hellopuppy-api-api.us-east.modal.run | `deploy/modal_app.py`, `.github/workflows/modal.yml` |
+| DB | Neon 무료 PostgreSQL | (접속 주소는 Modal secret에만) | Modal secret `hellopuppy-db` |
+
+Modal을 쓰는 이유: CLIP과 YOLO를 올리면 API가 메모리를 약 1.1GB(순간 최대 1.5GB) 씁니다. Render 무료 서버(512MB)에서는 돌아가지 않습니다. Modal은 요청이 있을 때만 서버를 켜고 초 단위로 과금하는데, 1코어, 메모리 3GiB면 켜진 1시간에 약 0.07달러라서 무료 사용량으로 한 달에 약 400시간을 쓸 수 있습니다. 모델 파일(약 650MB)은 git에 없고, Modal이 이미지를 만들 때 내려받아 넣습니다.
 
 처음 한 번만 하는 일
-1. **Neon**: neon.com 가입 → 프로젝트 만들기(지역은 Asia Pacific (Singapore) 권장) → Connection string 복사(`postgresql://...?sslmode=require`). 비밀번호가 들어 있으니 저장소에 올리지 않습니다.
-2. **Render**: render.com에 GitHub 계정으로 가입 → New > Blueprint → 이 저장소 선택 → `HELLOPUPPY_DATABASE_URL`에 1번 주소 붙여넣기 → Apply. 첫 시작 때 테이블이 자동으로 만들어집니다.
-3. **API 주소 연결**: Render가 정한 주소가 `https://hellopuppy-api.onrender.com`과 다르면 GitHub 저장소 Settings > Secrets and variables > Actions > Variables에 `HELLOPUPPY_API_BASE`를 그 주소로 만들고 pages 워크플로를 다시 실행합니다.
-4. **GitHub Pages**: Settings > Pages > Source를 `GitHub Actions`로 둡니다.
+1. **Neon**: neon.com 가입 → 프로젝트 만들기 → Connection string 복사(`postgresql://...?sslmode=require`). 비밀번호가 들어 있으니 저장소에 올리지 않습니다.
+2. **Modal**: modal.com에 GitHub 계정으로 가입 → Secrets에 `hellopuppy-db`를 만들고 1번 주소를 `HELLOPUPPY_DATABASE_URL`로 넣습니다(`neonDB`, `DATABASE_URL` 이름도 인식).
+3. **처음 배포**: PC에서 `pip install modal` → `modal token new`(브라우저에서 승인) → 저장소 루트에서 `python -m modal deploy deploy/modal_app.py`. 이미지 빌드에 몇 분 걸립니다.
+4. **자동 배포 연결**: `~/.modal.toml`의 `token_id`, `token_secret`을 GitHub 저장소 Settings > Secrets and variables > Actions > Secrets에 `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET`으로 넣습니다. 없으면 modal 워크플로는 배포를 건너뜁니다.
+5. **API 주소 연결**: 같은 화면의 Variables에 `HELLOPUPPY_API_BASE`를 3번에서 나온 `https://...modal.run` 주소로 넣고 pages 워크플로를 다시 실행합니다.
+6. **GitHub Pages**: Settings > Pages > Source를 `GitHub Actions`로 둡니다.
 
-그다음부터는 main에 병합하면 자동으로 다시 배포됩니다. `frontend/`가 바뀌면 Pages가, `backend/`나 `render.yaml`이 바뀌면 Render가 다시 배포합니다. DB의 데이터는 그대로 남고, 새 테이블이나 열은 API가 시작할 때 만듭니다.
+그다음부터는 main에 병합하면 자동으로 다시 배포됩니다. `frontend/`가 바뀌면 Pages가, `backend/`나 `deploy/modal_app.py`가 바뀌면 Modal이 다시 배포합니다. DB의 데이터는 그대로 남고, 새 테이블이나 열은 API가 시작할 때 만듭니다.
 
 무료 구성의 한계
-- **잠들기**: Render 무료 서버는 15분 동안 요청이 없으면 잠들고, 다음 첫 요청 때 깨어나는 데 약 1분 걸립니다. 시연 직전에 한 번 접속해 두세요. Neon도 5분 쉬면 잠들지만 다음 요청에 자동으로 깨어납니다(연결 풀이 끊긴 연결을 확인하고 새로 연결).
-- **사진**: Render 무료 서버는 디스크가 유지되지 않아 `HELLOPUPPY_MEDIA_STORE=db`로 사진을 DB(`image_blobs`)에 저장하고, `HELLOPUPPY_MEDIA_MAX_SIDE=1600`으로 큰 사진을 줄여 Neon 무료 용량(1GB)을 아낍니다.
-- **AI 판별, 영수증 OCR**: 무료 서버 메모리가 작아 `requirements.txt`(핵심)만 설치합니다. 산책, 급여 사진 판별과 영수증 OCR은 "모델 준비 안 됨" 또는 "글자 인식 실패"로 응답하고 포인트를 주지 않습니다. 계정, 포인트 상점, 커뮤니티, 지도, 건강기록, 병원 공유는 모두 동작합니다. AI까지 쓰려면 메모리 2GB 이상 서버에서 Docker 구성(위)을 쓰세요.
-- **로그인 시도 제한**: `HELLOPUPPY_TRUST_PROXY=1`로 Render 프록시가 넣은 `X-Forwarded-For`의 첫 주소를 사용자 IP로 봅니다. 이 값은 사용자가 꾸밀 수 있어 IP별 제한은 느슨해지지만, 이메일별 제한(15분에 5번)은 그대로 막습니다.
+- **첫 접속 대기**: 마지막 요청 뒤 10분이 지나면 서버가 꺼집니다(`scaledown_window=600`). 다음 첫 요청은 서버가 켜지는 동안 약 15초 걸리고, 첫 사진 판별은 모델을 마저 불러오느라 조금 더 걸릴 수 있습니다. 시연 직전에 한 번 접속해 두세요. 항상 켜 두면(`min_containers=1`) 한 달 약 50달러로 무료 사용량을 넘습니다.
+- **비용 상한**: `max_containers=2`로 동시에 켜지는 서버를 제한합니다. Modal 대시보드의 Usage에서 사용량을 확인하세요.
+- **지역**: 서버는 미국 동부에서 돌아갑니다(지역 지정은 Starter에서 추가 요금). 한국에서 요청마다 약 0.2초가 더 걸립니다.
+- **사진**: 서버 디스크가 유지되지 않아 `HELLOPUPPY_MEDIA_STORE=db`로 사진을 DB(`image_blobs`)에 저장하고, `HELLOPUPPY_MEDIA_MAX_SIDE=1600`으로 큰 사진을 줄여 Neon 무료 용량(1GB)을 아낍니다.
+- **로그인 시도 제한**: `HELLOPUPPY_TRUST_PROXY=1`로 프록시가 넣은 `X-Forwarded-For`의 첫 주소를 사용자 IP로 봅니다. 이 값은 사용자가 꾸밀 수 있어 IP별 제한은 느슨해지지만, 이메일별 제한(15분에 5번)은 그대로 막습니다.
+
+`render.yaml`(Render 무료 웹 서비스)은 AI 없이 도는 예비 구성으로 남겨 둡니다. 쓰지 않으면 Render 대시보드에서 서비스를 중지하세요.
 
 ## 배포 전 필수 보완
 
