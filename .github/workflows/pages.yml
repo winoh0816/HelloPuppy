@@ -1,0 +1,52 @@
+# 프론트엔드를 GitHub Pages 로 배포한다: https://winoh0816.github.io/HelloPuppy/
+# main 에 frontend/ 변경이 병합될 때마다 자동으로 다시 배포된다.
+# API 주소는 저장소 변수 HELLOPUPPY_API_BASE (Settings > Secrets and variables > Actions > Variables) 로 정하고,
+# 없으면 Render 기본 주소를 쓴다. 페이지마다 </head> 앞에 넣는다 (deploy/nginx.conf 의 sub_filter 와 같은 방식).
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - frontend/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            frontend
+      - name: 페이지에 API 주소 넣기
+        env:
+          API_BASE: ${{ vars.HELLOPUPPY_API_BASE || 'https://hellopuppy-api.onrender.com' }}
+        run: |
+          case "$API_BASE" in https://*) ;; *) echo "::error::HELLOPUPPY_API_BASE 는 https:// 로 시작해야 합니다: $API_BASE"; exit 1;; esac
+          mkdir _site && cp -r frontend/. _site/
+          for f in _site/*.html; do
+            sed -i "s#</head>#<script>window.HELLOPUPPY_API_BASE = \"${API_BASE%/}\";</script></head>#" "$f"
+          done
+          missing=$(grep -L "HELLOPUPPY_API_BASE = " _site/*.html || true)
+          if [ -n "$missing" ]; then echo "::error::API 주소를 넣지 못한 페이지: $missing"; exit 1; fi
+          echo "API 주소: ${API_BASE%/}"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

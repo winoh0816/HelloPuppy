@@ -58,6 +58,28 @@ def test_uploaded_photo_is_served_without_gps_and_kept_outside_the_database(post
     assert stored.is_file() and stored.read_bytes() == served.content
 
 
+def test_database_media_store_keeps_photos_without_a_disk(postgres, tmp_path, monkeypatch):
+    """Render free has no persistent disk: with HELLOPUPPY_MEDIA_STORE=db photos live in PostgreSQL, shrunk and clean."""
+    monkeypatch.setenv("HELLOPUPPY_MEDIA_STORE", "db")
+    monkeypatch.setenv("HELLOPUPPY_MEDIA_MAX_SIDE", "64")
+    with TestClient(app) as client:
+        token = client.post("/api/auth/register", json={"email": "db@example.test", "password": "correct horse battery staple",
+                                                        "display_name": "디비"}).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        upload = client.post("/api/uploads?purpose=community", headers=headers,
+                             files={"photo": ("walk.jpg", _photo_with_gps(), "image/jpeg")})
+        assert upload.status_code == 200
+        served = client.get(f"/api/images/{upload.json()['image_id']}", headers=headers)
+    assert served.status_code == 200
+    assert max(_assert_no_metadata(served.content).size) == 64
+
+    with database.db_connection() as db:
+        storage_path = db.execute("SELECT storage_path FROM images").fetchone()["storage_path"]
+        blob = db.execute("SELECT data FROM image_blobs WHERE storage_path=%s", (storage_path,)).fetchone()
+    assert storage_path.startswith(storage.DB_PREFIX) and bytes(blob["data"]) == served.content
+    assert not (tmp_path / "media").exists()  # nothing written to the (temporary) disk
+
+
 def test_read_image_never_leaves_the_media_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("HELLOPUPPY_MEDIA_DIR", str(tmp_path / "media"))
     (tmp_path / "secret.txt").write_text("x")

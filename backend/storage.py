@@ -6,6 +6,9 @@
 - Size: files go to HELLOPUPPY_MEDIA_DIR (default backend/data/media/) as YYYY/MM/<random>.<ext>; the database keeps
   only `images.storage_path`. Very old SQLite databases kept photos in an `image_data` BLOB column:
   tools/migrate_sqlite_to_postgres.py moves those to files with save_legacy_photo().
+- Hosts without a persistent disk (Render free web services lose local files on every restart): set
+  HELLOPUPPY_MEDIA_STORE=db and photos go to the `image_blobs` table instead, under a storage_path starting with "db/".
+  HELLOPUPPY_MEDIA_MAX_SIDE (pixels, optional) shrinks large photos first so a small free database lasts longer.
 """
 
 from __future__ import annotations
@@ -15,12 +18,14 @@ import os
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageOps
 
 DEFAULT_MEDIA_DIR = Path(__file__).parent / "data" / "media"
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+DB_PREFIX = "db/"
 
 
 def media_dir() -> Path:
@@ -28,11 +33,24 @@ def media_dir() -> Path:
     return Path(configured).expanduser().resolve() if configured else DEFAULT_MEDIA_DIR
 
 
+def stores_in_database() -> bool:
+    return os.getenv("HELLOPUPPY_MEDIA_STORE", "file").strip().lower() == "db"
+
+
+def _max_side() -> int:
+    try:
+        return max(0, int(os.getenv("HELLOPUPPY_MEDIA_MAX_SIDE", "0")))
+    except ValueError:
+        return 0
+
+
 def strip_metadata(data: bytes, mime: str) -> bytes:
     """Re-encode the pixels only (orientation applied first, so the picture still looks the same)."""
     image = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
     keep_alpha = mime != "image/jpeg" and (image.mode in ("RGBA", "LA") or "transparency" in image.info)
     image = image.convert("RGBA" if keep_alpha else "RGB")
+    if (limit := _max_side()) and max(image.size) > limit:
+        image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
     out = io.BytesIO()
     options = {"JPEG": {"quality": 90, "optimize": True}, "PNG": {"optimize": True}, "WEBP": {"quality": 90}}[FORMATS[mime]]
     # No exif=/icc_profile=/pnginfo= arguments: Pillow then writes no metadata blocks at all.
@@ -51,12 +69,36 @@ def _write(data: bytes, mime: str) -> str:
     return relative.as_posix()
 
 
-def save_image(data: bytes, mime: str) -> str:
-    """Strip metadata, write the file and return the path to store in images.storage_path."""
-    return _write(strip_metadata(data, mime), mime)
+def _write_db(db: Any, data: bytes, mime: str) -> str:
+    storage_path = f"{DB_PREFIX}{secrets.token_hex(16)}.{EXTENSIONS[mime]}"
+    db.execute("INSERT INTO image_blobs(storage_path, data) VALUES(%s, %s)", (storage_path, data))
+    return storage_path
+
+
+def save_image(data: bytes, mime: str, db: Any = None) -> str:
+    """Strip metadata, store the photo and return the path to keep in images.storage_path.
+
+    With HELLOPUPPY_MEDIA_STORE=db the photo is written through `db` (the caller's transaction), so it is saved
+    together with its images row or not at all.
+    """
+    cleaned = strip_metadata(data, mime)
+    if stores_in_database():
+        if db is None:
+            from .database import transaction
+            with transaction() as own:
+                return _write_db(own, cleaned, mime)
+        return _write_db(db, cleaned, mime)
+    return _write(cleaned, mime)
 
 
 def read_image(storage_path: str) -> bytes:
+    if storage_path.startswith(DB_PREFIX):
+        from .database import db_connection
+        with db_connection() as db:
+            row = db.execute("SELECT data FROM image_blobs WHERE storage_path=%s", (storage_path,)).fetchone()
+        if row is None:
+            raise FileNotFoundError(storage_path)
+        return bytes(row["data"])
     path = (media_dir() / storage_path).resolve()
     if media_dir().resolve() not in path.parents:  # storage_path only ever comes from _write, but never escape media_dir
         raise FileNotFoundError(storage_path)

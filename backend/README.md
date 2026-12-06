@@ -263,6 +263,30 @@ docker compose run --rm api python -m backend.tools.download_verification_models
 - HTTPS는 compose 앞단의 리버스 프록시(Caddy, 클라우드 로드밸런서 등)에서 처리하세요. 병원 공유 링크를 다른 기기에서 열려면 HTTPS 주소가 필요합니다.
 - 포트는 `HELLOPUPPY_PORT`로, 허용할 프론트 주소는 `HELLOPUPPY_FRONTEND_ORIGIN`으로 바꿉니다.
 
+## 무료 URL 배포 (GitHub Pages + Render + Neon)
+
+모두 무료 요금제로, 카드 등록 없이 공개 주소를 받는 구성입니다.
+
+| 부분 | 서비스 | 주소 | 설정 |
+|---|---|---|---|
+| 프론트엔드 | GitHub Pages | https://winoh0816.github.io/HelloPuppy/ | `.github/workflows/pages.yml` |
+| 백엔드 API | Render 무료 웹 서비스 | https://hellopuppy-api.onrender.com (이름이 겹치면 Render가 바꿔 줌) | `render.yaml` |
+| DB | Neon 무료 PostgreSQL | (접속 주소만 Render에 입력) | `HELLOPUPPY_DATABASE_URL` |
+
+처음 한 번만 하는 일
+1. **Neon**: neon.com 가입 → 프로젝트 만들기(지역은 Asia Pacific (Singapore) 권장) → Connection string 복사(`postgresql://...?sslmode=require`). 비밀번호가 들어 있으니 저장소에 올리지 않습니다.
+2. **Render**: render.com에 GitHub 계정으로 가입 → New > Blueprint → 이 저장소 선택 → `HELLOPUPPY_DATABASE_URL`에 1번 주소 붙여넣기 → Apply. 첫 시작 때 테이블이 자동으로 만들어집니다.
+3. **API 주소 연결**: Render가 정한 주소가 `https://hellopuppy-api.onrender.com`과 다르면 GitHub 저장소 Settings > Secrets and variables > Actions > Variables에 `HELLOPUPPY_API_BASE`를 그 주소로 만들고 pages 워크플로를 다시 실행합니다.
+4. **GitHub Pages**: Settings > Pages > Source를 `GitHub Actions`로 둡니다.
+
+그다음부터는 main에 병합하면 자동으로 다시 배포됩니다. `frontend/`가 바뀌면 Pages가, `backend/`나 `render.yaml`이 바뀌면 Render가 다시 배포합니다. DB의 데이터는 그대로 남고, 새 테이블이나 열은 API가 시작할 때 만듭니다.
+
+무료 구성의 한계
+- **잠들기**: Render 무료 서버는 15분 동안 요청이 없으면 잠들고, 다음 첫 요청 때 깨어나는 데 약 1분 걸립니다. 시연 직전에 한 번 접속해 두세요. Neon도 5분 쉬면 잠들지만 다음 요청에 자동으로 깨어납니다(연결 풀이 끊긴 연결을 확인하고 새로 연결).
+- **사진**: Render 무료 서버는 디스크가 유지되지 않아 `HELLOPUPPY_MEDIA_STORE=db`로 사진을 DB(`image_blobs`)에 저장하고, `HELLOPUPPY_MEDIA_MAX_SIDE=1600`으로 큰 사진을 줄여 Neon 무료 용량(1GB)을 아낍니다.
+- **AI 판별, 영수증 OCR**: 무료 서버 메모리가 작아 `requirements.txt`(핵심)만 설치합니다. 산책, 급여 사진 판별과 영수증 OCR은 "모델 준비 안 됨" 또는 "글자 인식 실패"로 응답하고 포인트를 주지 않습니다. 계정, 포인트 상점, 커뮤니티, 지도, 건강기록, 병원 공유는 모두 동작합니다. AI까지 쓰려면 메모리 2GB 이상 서버에서 Docker 구성(위)을 쓰세요.
+- **로그인 시도 제한**: `HELLOPUPPY_TRUST_PROXY=1`로 Render 프록시가 넣은 `X-Forwarded-For`의 첫 주소를 사용자 IP로 봅니다. 이 값은 사용자가 꾸밀 수 있어 IP별 제한은 느슨해지지만, 이메일별 제한(15분에 5번)은 그대로 막습니다.
+
 ## 배포 전 필수 보완
 
 이 코드는 로컬 개발용 시작점입니다. 사진 분류만으로 촬영 시점/위치/실제 행위를 증명할 수 없고, 브라우저의 bearer token은 XSS 등에 노출될 수 있습니다. 상용 공개 전에 HTTPS, 짧은 세션, 토큰 보호, 요청 제한, 업로드 보관, 삭제 정책, 엄격한 CORS, 정기 백업, 별도 보안/정확도 검증을 수행하세요. 임계값은 학습된 별도 검증 세트에서 보정해야 하며 모델의 신뢰도 수치 자체를 정확도라고 해석하면 안 됩니다.
