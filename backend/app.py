@@ -31,6 +31,7 @@ from .health import (
 ROOT = Path(__file__).resolve().parents[1]
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 MAX_COMMUNITY_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_POST_PHOTOS = 10  # photos per community post
 MAX_IMAGE_PIXELS = 50_000_000  # iPhone 48MP photos (8064 x 6048) included
 # Pillow format name -> format the photo is stored in. Phones: iPhone saves HEIC (Pillow: HEIF) by default, Galaxy can
 # save HEIF, and many phone JPEGs carry a multi-picture block that Pillow reports as MPO. Browsers show all as JPEG.
@@ -231,7 +232,8 @@ class CommunityPostRequest(BaseModel):
     location_name: str = Field(default="", max_length=200)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
-    image_id: int | None = Field(default=None, ge=1)
+    image_id: int | None = Field(default=None, ge=1)  # one photo (older clients)
+    image_ids: list[int] = Field(default_factory=list, max_length=MAX_POST_PHOTOS)  # photos in display order
 
 
 class ProductRedeemRequest(BaseModel):
@@ -841,7 +843,8 @@ async def upload_image(purpose: str, photo: UploadFile = File(...), user: dict[s
 def get_image(image_id: int, user: dict[str, Any] = Depends(get_current_user)) -> Any:
     with db_connection() as db:
         row = db.execute("""SELECT i.mime_type,i.storage_path FROM images i
-            WHERE i.id=%s AND (i.user_id=%s OR EXISTS(SELECT 1 FROM community_posts p WHERE p.image_id=i.id))""",
+            WHERE i.id=%s AND (i.user_id=%s OR EXISTS(SELECT 1 FROM community_posts p WHERE p.image_id=i.id)
+                OR EXISTS(SELECT 1 FROM post_images pi WHERE pi.image_id=i.id))""",
                          (image_id, user["id"])).fetchone()
     return _image_response(row)
 
@@ -851,6 +854,8 @@ def list_posts(limit: int = 50, user: dict[str, Any] = Depends(get_current_user)
     safe_limit = max(1, min(limit, 100))
     with db_connection() as db:
         rows = db.execute("""SELECT p.id,p.user_id,p.pet_id,p.category,p.title,p.body,p.location_name,p.latitude,p.longitude,p.image_id,p.created_at,u.display_name,
+            COALESCE((SELECT array_agg(pi.image_id ORDER BY pi.position) FROM post_images pi WHERE pi.post_id=p.id),
+                     CASE WHEN p.image_id IS NULL THEN ARRAY[]::integer[] ELSE ARRAY[p.image_id] END) AS image_ids,
             (SELECT COUNT(*) FROM post_likes l WHERE l.post_id=p.id) AS like_count,
             EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=%s) AS liked
             FROM community_posts p JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT %s""", (user["id"], safe_limit)).fetchall()
@@ -910,16 +915,23 @@ def recommend_place(post_id: int, user: dict[str, Any] = Depends(get_current_use
 def create_post(request: CommunityPostRequest, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     if (request.latitude is None) != (request.longitude is None):
         raise HTTPException(status_code=422, detail="지도 위치는 위도와 경도를 함께 선택해야 합니다.")
-    if request.image_id is not None:
+    image_ids = list(dict.fromkeys(request.image_ids or ([request.image_id] if request.image_id else [])))  # keep order, drop repeats
+    if len(image_ids) > MAX_POST_PHOTOS:
+        raise HTTPException(status_code=422, detail=f"사진은 한 게시글에 {MAX_POST_PHOTOS}장까지 올릴 수 있어요.")
+    if image_ids:
         with db_connection() as db:
-            image = db.execute("SELECT id FROM images WHERE id=%s AND user_id=%s AND purpose='community'", (request.image_id, user["id"])).fetchone()
-        if image is None:
+            owned = db.execute("SELECT COUNT(*) AS n FROM images WHERE id = ANY(%s) AND user_id=%s AND purpose='community'",
+                               (image_ids, user["id"])).fetchone()["n"]
+        if owned != len(image_ids):
             raise HTTPException(status_code=404, detail="업로드한 커뮤니티 사진을 찾을 수 없습니다.")
     with transaction() as db:
         pet = db.execute("SELECT id FROM pets WHERE user_id=%s", (user["id"],)).fetchone()
         row = db.execute("INSERT INTO community_posts(user_id,pet_id,category,title,body,location_name,latitude,longitude,image_id) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-                         (user["id"], pet["id"], request.category, request.title, request.body, request.location_name, request.latitude, request.longitude, request.image_id)).fetchone()
-    return {"post": dict(row)}
+                         (user["id"], pet["id"], request.category, request.title, request.body, request.location_name, request.latitude, request.longitude,
+                          image_ids[0] if image_ids else None)).fetchone()
+        for position, image_id in enumerate(image_ids):
+            db.execute("INSERT INTO post_images(post_id,image_id,position) VALUES(%s,%s,%s)", (row["id"], image_id, position))
+    return {"post": {**dict(row), "image_ids": image_ids}}
 
 
 @app.post("/api/community/posts/{post_id}/like")

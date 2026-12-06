@@ -116,6 +116,72 @@
         window.alert(message || "요청을 처리하지 못했습니다.");
     }
 
+    // ---- 글쓰기 사진 여러 장: 고를 때마다 목록에 더하고, 미리보기에서 한 장씩 뺄 수 있다 ----
+    const MAX_POST_PHOTOS = 10;
+    const photoInput = document.getElementById("postPhoto");
+    const photoPreview = document.getElementById("postPhotoPreview");
+    let selectedPhotos = [];
+
+    function renderPhotoPreview() {
+        if (!photoPreview) return;
+        photoPreview.querySelectorAll("img").forEach((img) => URL.revokeObjectURL(img.src));
+        photoPreview.replaceChildren(...selectedPhotos.map((file, index) => {
+            const item = makeElement("div", "community-photo-thumb");
+            const img = makeElement("img");
+            img.alt = `선택한 사진 ${index + 1}`;
+            img.src = URL.createObjectURL(file);
+            img.addEventListener("error", () => item.classList.add("no-preview"));  // HEIC outside Safari: no preview, still uploads
+            const label = makeElement("span", "community-photo-thumb-name", file.name || `사진 ${index + 1}`);
+            const remove = makeElement("button", "community-photo-remove", "×");
+            remove.type = "button";
+            remove.setAttribute("aria-label", `사진 ${index + 1} 빼기`);
+            remove.addEventListener("click", () => {
+                selectedPhotos.splice(index, 1);
+                renderPhotoPreview();
+            });
+            item.append(img, label, remove);
+            return item;
+        }));
+        photoPreview.hidden = selectedPhotos.length === 0;
+        const label = photoInput?.closest("label");
+        if (label?.firstChild) label.firstChild.textContent = `사진 첨부 (선택, ${selectedPhotos.length}/${MAX_POST_PHOTOS}장)`;
+    }
+
+    photoInput?.addEventListener("change", () => {
+        const picked = [...(photoInput.files || [])].filter((file) => api.isPhoto(file));
+        const room = MAX_POST_PHOTOS - selectedPhotos.length;
+        if (picked.length > room) showError(`사진은 한 게시글에 ${MAX_POST_PHOTOS}장까지 올릴 수 있어요. 앞의 ${Math.max(room, 0)}장만 추가했어요.`);
+        selectedPhotos = selectedPhotos.concat(picked.slice(0, Math.max(room, 0)));
+        photoInput.value = "";  // the same photo can be picked again after removing it
+        renderPhotoPreview();
+    });
+
+    // 게시글 사진: 한 장이면 그대로, 여러 장이면 옆으로 넘기는 갤러리와 "1/3" 표시
+    function makePhotoGallery(imageIds) {
+        if (imageIds.length === 1) {
+            const image = makeElement("img", "community-post-photo");
+            image.alt = "커뮤니티 첨부 사진";
+            api.imageUrl(imageIds[0]).then((url) => { image.src = url; }).catch(() => image.remove());
+            return image;
+        }
+        const gallery = makeElement("div", "community-gallery");
+        const track = makeElement("div", "community-gallery-track");
+        const counter = makeElement("span", "community-gallery-counter", `1/${imageIds.length}`);
+        imageIds.forEach((imageId, index) => {
+            const image = makeElement("img", "community-post-photo");
+            image.alt = `커뮤니티 첨부 사진 ${index + 1}/${imageIds.length}`;
+            image.loading = index === 0 ? "eager" : "lazy";
+            track.append(image);
+            api.imageUrl(imageId).then((url) => { image.src = url; }).catch(() => image.classList.add("failed"));
+        });
+        track.addEventListener("scroll", () => {
+            const index = Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
+            counter.textContent = `${Math.min(index + 1, imageIds.length)}/${imageIds.length}`;
+        }, { passive: true });
+        gallery.append(track, counter);
+        return gallery;
+    }
+
     async function loadComments(postId, list, emptyMessage) {
         list.replaceChildren();
         try {
@@ -204,12 +270,8 @@
         const body = makeElement("p", "post-copy", post.body);
         card.append(meta, title, body);
 
-        if (post.image_id) {
-            const image = makeElement("img", "community-post-photo");
-            image.alt = "커뮤니티 첨부 사진";
-            card.append(image);
-            api.imageUrl(post.image_id).then((url) => { image.src = url; }).catch(() => image.remove());
-        }
+        const imageIds = Array.isArray(post.image_ids) && post.image_ids.length ? post.image_ids : (post.image_id ? [post.image_id] : []);
+        if (imageIds.length) card.append(makePhotoGallery(imageIds));
 
         const actions = makeElement("div", "post-actions");
         const like = makeElement("button", post.liked ? "liked" : "");
@@ -269,11 +331,10 @@
     window.publishPost = async function () {
         const bodyInput = document.getElementById("postBody");
         const titleInput = document.getElementById("postTitle");
-        const photoInput = document.getElementById("postPhoto");
         const submit = composer?.querySelector(".btn");
         const body = bodyInput?.value.trim() || "";
         const title = titleInput?.value.trim() || "";
-        const photo = photoInput?.files?.[0];
+        const photos = selectedPhotos.slice();
         const locationName = locationInput?.value.trim() || "";
         const latitude = latitudeInput?.value ? Number(latitudeInput.value) : null;
         const longitude = longitudeInput?.value ? Number(longitudeInput.value) : null;
@@ -292,8 +353,8 @@
             locationInput?.focus();
             return;
         }
-        if (photo && photo.size > 50 * 1024 * 1024) {
-            showError("커뮤니티 사진은 50MB 이하로 선택해 주세요.");
+        if (photos.some((photo) => photo.size > 60 * 1024 * 1024)) {
+            showError("60MB가 넘는 사진이 있어요. 다른 사진을 골라 주세요.");
             return;
         }
 
@@ -302,15 +363,17 @@
             submit.textContent = "게시글을 올리는 중…";
         }
         try {
-            let imageId = null;
-            if (photo) {
+            const imageIds = [];
+            for (const [index, photo] of photos.entries()) {
+                if (submit) submit.textContent = `사진 올리는 중 (${index + 1}/${photos.length})…`;
                 // big phone photos upload slowly on mobile data: shrink anything over 8MB first
                 const photoToSend = await api.shrinkPhoto(photo, 8 * 1024 * 1024);
                 const form = new FormData();
                 form.append("photo", photoToSend, photoToSend.name);
                 const upload = await api.request("/api/uploads?purpose=community", { method: "POST", body: form });
-                imageId = upload.image_id;
+                imageIds.push(upload.image_id);
             }
+            if (submit) submit.textContent = "게시글을 올리는 중…";
             await api.request("/api/community/posts", {
                 method: "POST",
                 body: JSON.stringify({
@@ -320,12 +383,13 @@
                     location_name: locationName,
                     latitude,
                     longitude,
-                    image_id: imageId
+                    image_ids: imageIds
                 })
             });
             bodyInput.value = "";
             titleInput.value = "";
-            if (photoInput) photoInput.value = "";
+            selectedPhotos = [];
+            renderPhotoPreview();
             if (locationInput) {
                 locationInput.value = "";
                 locationInput.dataset.placeSelected = "false";

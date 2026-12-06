@@ -229,6 +229,15 @@ CREATE TABLE IF NOT EXISTS community_posts (
     created_at TEXT NOT NULL DEFAULT {NOW}
 );
 
+-- 게시글 사진 여러 장 (순서대로). community_posts.image_id 는 첫 장으로 남겨 지도, 홈 미리보기가 그대로 쓴다.
+CREATE TABLE IF NOT EXISTS post_images (
+    post_id INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+    image_id INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (post_id, image_id)
+);
+CREATE INDEX IF NOT EXISTS idx_post_images_image ON post_images(image_id);
+
 CREATE TABLE IF NOT EXISTS post_likes (
     post_id INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
