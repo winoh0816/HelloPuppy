@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#fffaf5"><title>안녕멍뭉 - 반려용품 구매 기록</title><link rel="stylesheet" href="assets/css/style.css?v=purchases-1"></head>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#fffaf5"><title>안녕멍뭉 - 반려용품 구매 기록</title><link rel="stylesheet" href="assets/css/style.css?v=plus-1"></head>
 <body><div class="app-container">
 <header><h1><img class="brand-icon" src="assets/images/brand/icon-bone.png" alt=""> 구매 기록</h1><a class="muted header-action" href="receipt.html">영수증 추가 ›</a></header>
 <div class="content">
@@ -17,6 +17,9 @@
         <div><dt>영수증당</dt><dd id="spendPerReceipt">0원</dd></div>
       </dl>
     </section>
+
+    <div class="section-heading">📊 월간 지출 리포트 <span class="muted">멍뭉 플러스</span></div>
+    <section class="card spend-report" id="monthlyReport" aria-live="polite"><p class="muted">리포트를 불러오는 중이에요…</p></section>
 
     <div class="section-heading">📅 월별 지출 <span class="muted">최근 6개월</span></div>
     <section class="card spend-chart" aria-label="월별 반려용품 지출">
@@ -54,5 +57,5 @@
   <a href="mypage.html" class="nav-item"><span class="nav-icon"><img src="assets/images/brand/nav-settings.png" alt=""></span>설정</a>
 </nav>
 <script src="assets/js/api-client.js"></script>
-<script src="assets/js/purchases.js?v=1"></script>
+<script src="assets/js/purchases.js?v=report-1"></script>
 </div></body></html>

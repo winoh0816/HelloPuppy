@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#fffaf5">
     <title>안녕멍뭉 - 식사/급여 인증</title>
-    <link rel="stylesheet" href="assets/css/style.css?v=verify-1">
+    <link rel="stylesheet" href="assets/css/style.css?v=plus-1">
 </head>
 
 <body>
@@ -20,7 +20,7 @@
 
         <p>
             반려견에게 사료를 급여한 사진을 촬영하고<br>
-            인증을 완료해 50P를 받아 보세요!
+            인증을 완료해 포인트를 받아 보세요!
         </p>
 
         <!-- 급여 사진 미리보기 -->
@@ -51,22 +51,13 @@
             </div>
         </div>
 
-        <!-- 카메라 촬영 또는 사진 선택 -->
-        <input
-            type="file"
-            id="feeding-photo"
-            accept="image/*"
-            capture="environment"
-            hidden
-            onchange="previewFeedingPhoto(event)"
-        >
-
+        <!-- 앱 안 카메라로 바로 촬영 (갤러리 선택 불가, 지원하는 폰은 플래시를 켜야 촬영) -->
         <button
             type="button"
             class="btn"
-            onclick="document.getElementById('feeding-photo').click()"
+            onclick="openVerificationCamera('feeding')"
         >
-            <img class="brand-icon" src="assets/images/brand/icon-camera.png" alt=""> 급여 사진 촬영하기
+            <img class="brand-icon" src="assets/images/brand/icon-camera.png" alt=""> 급여 사진 촬영하기 (플래시)
         </button>
 
         <!-- 사진 선택 후 표시 -->
@@ -100,7 +91,8 @@
                 1. 반려견이 밥그릇의 사료를 먹는 장면을 촬영합니다.<br>
                 2. <b>강아지와 밥그릇이 한 화면에</b> 함께 보이게 찍어 주세요.<br>
                 3. AI(CLIP 장면 분석 + 객체 탐지)가 급여 장면과 그릇 위치를 확인합니다.<br>
-                4. 인증 성공 시 50P를 적립합니다. (하루 3회까지, 이미 인증한 사진 재사용 불가)
+                4. 사진은 앱 카메라로 지금 바로 찍어야 하고, 지원하는 폰은 플래시를 켜야 촬영됩니다. (갤러리 사진 불가)<br>
+                5. 인증 성공 시 3P를 적립합니다. (하루 2회까지, 멍뭉 플러스는 1.5배, 이미 인증한 사진 재사용 불가)
             </p>
         </div>
 
@@ -128,7 +120,8 @@
     </div>
 
     <script src="assets/js/api-client.js"></script>
-    <script src="assets/js/app.js?v=verify-1"></script>
+    <script src="assets/js/flash-camera.js?v=flash-1"></script>
+    <script src="assets/js/app.js?v=flash-1"></script>
 
 </div>
 </body>

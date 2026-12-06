@@ -143,7 +143,7 @@ def test_verify_endpoint_points_duplicates_daily_limit_and_old_photos(postgres, 
         send = lambda activity, data: client.post(f"/api/verify/{activity}", headers=headers, files={"photo": ("p.jpg", data, "image/jpeg")}).json()
 
         first = send("walk", _noise_jpeg(10, datetime.now() - timedelta(minutes=5)))
-        assert first["verified"] is True and first["points_awarded"] == 100 and first["balance"] == 100
+        assert first["verified"] is True and first["points_awarded"] == 10 and first["balance"] == 10
         assert {c["key"] for c in first["checks"]} >= {"dog", "scene", "outdoor", "leash", "duplicate", "taken_at"}
 
         again = send("walk", _noise_jpeg(10))
@@ -153,9 +153,9 @@ def test_verify_endpoint_points_duplicates_daily_limit_and_old_photos(postgres, 
         old = send("walk", _noise_jpeg(11, datetime.now() - timedelta(days=3)))
         assert old["verified"] is False and "24시간" in old["message"]
 
-        assert send("walk", _noise_jpeg(12))["points_awarded"] == 100
+        assert send("walk", _noise_jpeg(12))["points_awarded"] == 10
         capped = send("walk", _noise_jpeg(13))
-        assert capped["verified"] is True and capped["points_awarded"] == 0 and capped["balance"] == 200
+        assert capped["verified"] is True and capped["points_awarded"] == 0 and capped["balance"] == 20
 
         feeding = send("feeding", _noise_jpeg(14))
         assert feeding["verified"] is False and feeding["points_awarded"] == 0

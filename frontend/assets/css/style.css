@@ -4098,3 +4098,72 @@ p {
     font-size: 12px;
     font-weight: 700;
 }
+
+/* ---- 커뮤니티: 올린 시각, 내 글 수정/삭제 ---- */
+.post-meta .post-author { flex: 1; min-width: 0; }
+.post-time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.post-time-ago { padding: 1px 7px; border-radius: 999px; background: var(--peach); color: var(--coral-deep); font-weight: 700; font-size: 11px; }
+.post-time-edited { font-size: 11px; color: var(--muted); }
+.post-time-edited::before { content: "("; }
+.post-time-edited::after { content: ")"; }
+.post-owner-actions { display: flex; gap: 6px; margin-left: auto; align-self: flex-start; }
+.post-owner-btn { border: 1px solid var(--line); background: var(--white); color: var(--ink); border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.post-owner-btn.is-danger { color: #d9534f; border-color: #f3d2d0; }
+.post-owner-btn.is-primary { background: var(--coral); border-color: var(--coral); color: #fff; }
+.post-owner-btn:disabled { opacity: .5; cursor: default; }
+.post-edit-form { display: grid; gap: 8px; margin: 6px 0 12px; }
+.post-edit-title, .post-edit-body { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 14px; background: var(--cream); }
+.post-edit-body { resize: vertical; min-height: 96px; }
+.post-edit-buttons { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* ---- 산책, 급여 인증: 앱 안 카메라 (플래시) ---- */
+body.flash-camera-open { overflow: hidden; }
+.flash-camera { position: fixed; inset: 0; z-index: 2000; background: #000; display: flex; flex-direction: column; }
+.flash-camera[hidden] { display: none; }
+.flash-camera-video { flex: 1; width: 100%; min-height: 0; object-fit: cover; background: #000; }
+.flash-camera-status { margin: 0; padding: 12px 18px; text-align: center; font-size: 14px; line-height: 1.45; color: #fff; background: rgba(0, 0, 0, .75); }
+.flash-camera-status.is-on { color: #ffe27a; font-weight: 700; }
+.flash-camera-status.is-error { color: #ffb3a8; font-weight: 700; }
+.flash-camera-status.is-info { color: #d8ecff; }
+.flash-camera-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 14px 20px calc(18px + env(safe-area-inset-bottom)); background: #000; }
+.flash-camera-cancel, .flash-camera-retry { background: none; border: 0; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+.flash-camera-retry { justify-self: end; color: #ffe27a; }
+.flash-camera-retry[hidden] { display: none; }
+.flash-camera-shutter { width: 72px; height: 72px; border-radius: 50%; border: 5px solid #fff; background: var(--coral); cursor: pointer; }
+.flash-camera-shutter:disabled { background: #555; border-color: #888; cursor: not-allowed; }
+
+/* ---- 멍뭉 플러스 ---- */
+.plus-hero { display: flex; gap: 14px; align-items: center; padding: 18px; border-radius: 20px; background: linear-gradient(135deg, var(--peach), var(--green-light)); margin-bottom: 14px; }
+.plus-hero img { width: 64px; height: 64px; border-radius: 18px; }
+.plus-hero small { color: var(--coral-deep); font-weight: 800; }
+.plus-hero h2 { margin: 4px 0 6px; font-size: 18px; line-height: 1.35; color: var(--ink); }
+.plus-price { margin: 0; }
+.plus-price strong { font-size: 18px; color: var(--coral-deep); }
+.plus-price span { font-size: 12px; color: var(--muted); margin-left: 6px; }
+.plus-status { text-align: center; }
+.plus-state { font-weight: 800; font-size: 16px; margin: 4px 0 8px; color: var(--ink); }
+.plus-state.is-on { color: var(--coral-deep); }
+.plus-start { width: 100%; }
+.plus-cancel { margin-top: 6px; }
+.plus-note { font-size: 12px; margin: 8px 0 0; }
+.plus-points h3 { margin: 0 0 10px; font-size: 15px; }
+.plus-meter { height: 12px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.plus-meter span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--coral); transition: width .4s; }
+.plus-benefits { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.plus-benefits li { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 16px; background: var(--white); border: 1px solid var(--line); }
+.plus-benefits li > span:nth-child(2) { flex: 1; display: grid; gap: 3px; }
+.plus-benefits small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.plus-benefit-icon { font-size: 24px; }
+.plus-badge { font-style: normal; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: var(--green-light); color: #5d8a43; white-space: nowrap; }
+.plus-badge.is-soon { background: var(--line); color: var(--muted); }
+.plus-shortcut .health-shortcut-icon { font-size: 20px; }
+
+/* ---- 구매 기록: 월간 지출 리포트 ---- */
+.spend-report-head { margin: 0 0 10px; font-size: 14px; }
+.spend-report-head strong { font-size: 17px; margin-right: 4px; }
+.spend-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.spend-report-table th { text-align: left; color: var(--muted); font-weight: 700; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.spend-report-table td { padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.spend-report-table th:not(:first-child), .spend-report-table td:not(:first-child) { text-align: right; }
+.is-up { color: #d9534f; font-weight: 700; }
+.is-down { color: #5d8a43; font-weight: 700; }

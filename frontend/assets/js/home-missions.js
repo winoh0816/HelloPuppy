@@ -22,6 +22,8 @@
                 dots.append(dot);
             }
         }
+        const reward = tile.querySelector("[data-reward]");
+        if (reward) reward.textContent = `+${mission.points}P`;
         const status = tile.querySelector("[data-status]");
         if (status) status.textContent = `오늘 ${mission.rewarded_today} / ${mission.daily_limit}번 적립`;
         const cta = tile.querySelector("[data-cta]");
@@ -51,6 +53,16 @@
         if (missions.status === "fulfilled") {
             const core = missions.value.missions.filter((m) => m.key === "walk" || m.key === "feeding");
             core.forEach(renderMission);
+            const receipt = missions.value.missions.find((m) => m.key === "receipt");
+            const receiptReward = document.getElementById("receiptReward");
+            if (receipt && receiptReward) receiptReward.textContent = `+${receipt.points}P`;
+            const month = missions.value.month;
+            const plusNote = document.getElementById("homePlusNote");
+            if (month && plusNote) {
+                plusNote.textContent = missions.value.plan === "plus"
+                    ? `이용 중. 이번 달 ${month.earned_this_month.toLocaleString("ko-KR")} / ${month.monthly_cap.toLocaleString("ko-KR")}P 적립`
+                    : `이번 달 ${month.earned_this_month.toLocaleString("ko-KR")} / ${month.monthly_cap.toLocaleString("ko-KR")}P 적립. 플러스는 1.5배, 900P까지`;
+            }
             const left = core.filter((m) => !m.done).map((m) => m.label.replace(" 인증", ""));
             if (note) {
                 note.textContent = left.length

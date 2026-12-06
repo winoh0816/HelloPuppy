@@ -8,6 +8,7 @@
 HelloPuppy/
 ├── frontend/                 # 정적 웹 프론트엔드
 │   ├── start.html             # 시작 화면 (카카오, Google, 이메일로 시작하기). 로그인 전에는 홈 대신 여기서 시작
+│   ├── plus.html              # 멍뭉 플러스 구독 (혜택, 이번 달 적립 한도, 30일 무료 체험)
 │   ├── index.html             # 홈
 │   ├── auth.html              # 산책 인증
 │   ├── feeding.html           # 급여 인증

@@ -252,6 +252,114 @@
         return { panel, list };
     }
 
+    // 올린 시각: "2026년 12월 6일 (토) 오후 9:03" 과 "3분 전" 처럼 지난 시간을 함께 보여 준다
+    const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+    function absoluteTime(value) {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "";
+        const hours = date.getHours();
+        const ampm = hours < 12 ? "오전" : "오후";
+        const hour12 = hours % 12 || 12;
+        return `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일 (${WEEKDAYS[date.getDay()]}) ${ampm} ${hour12}:${String(date.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function relativeTime(value) {
+        const seconds = (Date.now() - new Date(value).getTime()) / 1000;
+        if (!Number.isFinite(seconds)) return "";
+        if (seconds < 60) return "방금 전";
+        if (seconds < 3600) return `${Math.floor(seconds / 60)}분 전`;
+        if (seconds < 86400) return `${Math.floor(seconds / 3600)}시간 전`;
+        if (seconds < 86400 * 7) return `${Math.floor(seconds / 86400)}일 전`;
+        return "";
+    }
+
+    function makeTimeLine(post) {
+        const line = makeElement("div", "post-time");
+        const time = makeElement("time", "", absoluteTime(post.created_at));
+        time.dateTime = post.created_at;
+        line.append(time);
+        const ago = relativeTime(post.created_at);
+        if (ago) line.append(makeElement("span", "post-time-ago", ago));
+        if (post.updated_at) {
+            const edited = makeElement("span", "post-time-edited", "수정됨");
+            edited.title = `${absoluteTime(post.updated_at)} 수정`;
+            line.append(edited);
+        }
+        return line;
+    }
+
+    // 내가 쓴 글: 제목과 내용을 그 자리에서 고치거나 지운다
+    function makeOwnerActions(post, card, title, body) {
+        const box = makeElement("div", "post-owner-actions");
+        const edit = makeElement("button", "post-owner-btn", "수정");
+        edit.type = "button";
+        const remove = makeElement("button", "post-owner-btn is-danger", "삭제");
+        remove.type = "button";
+        box.append(edit, remove);
+
+        remove.addEventListener("click", async () => {
+            if (!window.confirm("이 게시글을 삭제할까요? 삭제하면 되돌릴 수 없어요.")) return;
+            remove.disabled = true;
+            try {
+                await api.request(`/api/community/posts/${post.id}`, { method: "DELETE" });
+                card.remove();
+            } catch (error) {
+                showError(error.message);
+                remove.disabled = false;
+            }
+        });
+
+        edit.addEventListener("click", () => {
+            if (card.querySelector(".post-edit-form")) return;
+            const form = makeElement("form", "post-edit-form");
+            const titleInput = makeElement("input", "post-edit-title");
+            titleInput.maxLength = 160;
+            titleInput.value = post.title || "";
+            titleInput.placeholder = "제목 (선택)";
+            titleInput.setAttribute("aria-label", "제목");
+            const bodyInput = makeElement("textarea", "post-edit-body");
+            bodyInput.maxLength = 10000;
+            bodyInput.rows = 4;
+            bodyInput.value = post.body;
+            bodyInput.setAttribute("aria-label", "내용");
+            const buttons = makeElement("div", "post-edit-buttons");
+            const cancel = makeElement("button", "post-owner-btn", "취소");
+            cancel.type = "button";
+            const save = makeElement("button", "post-owner-btn is-primary", "저장");
+            save.type = "submit";
+            buttons.append(cancel, save);
+            form.append(titleInput, bodyInput, buttons);
+            title.hidden = true;
+            body.hidden = true;
+            body.insertAdjacentElement("afterend", form);
+            bodyInput.focus();
+
+            const close = () => { form.remove(); title.hidden = false; body.hidden = false; };
+            cancel.addEventListener("click", close);
+            form.addEventListener("submit", async (event) => {
+                event.preventDefault();
+                const newBody = bodyInput.value.trim();
+                if (!newBody) { showError("내용을 입력해 주세요 🐾"); bodyInput.focus(); return; }
+                save.disabled = true;
+                try {
+                    const result = await api.request(`/api/community/posts/${post.id}`, {
+                        method: "PUT", body: JSON.stringify({ title: titleInput.value.trim(), body: newBody })
+                    });
+                    Object.assign(post, result.post);
+                    title.textContent = post.title || "우리 아이 이야기";
+                    body.textContent = post.body;
+                    card.querySelector(".post-time")?.replaceWith(makeTimeLine(post));
+                    close();
+                } catch (error) {
+                    showError(error.message);
+                    save.disabled = false;
+                }
+            });
+        });
+        return box;
+    }
+
     function makePostCard(post) {
         const card = makeElement("article", "card feed-post");
         card.dataset.kind = post.category;
@@ -262,12 +370,14 @@
         avatar.firstElementChild.src = "assets/images/brand/emoji-start.png";
         avatar.firstElementChild.alt = "";
         const author = makeElement("div");
+        author.className = "post-author";
         author.append(makeElement("b", "", post.display_name));
-        author.append(makeElement("div", "muted", new Date(post.created_at).toLocaleString("ko-KR")));
+        author.append(makeTimeLine(post));
         meta.append(avatar, author);
 
         const title = makeElement("h3", "community-post-title", post.title || "우리 아이 이야기");
         const body = makeElement("p", "post-copy", post.body);
+        if (post.is_mine) meta.append(makeOwnerActions(post, card, title, body));
         card.append(meta, title, body);
 
         const imageIds = Array.isArray(post.image_ids) && post.image_ids.length ? post.image_ids : (post.image_id ? [post.image_id] : []);
