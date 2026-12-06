@@ -22,10 +22,10 @@ HelloPuppy/
 │   ├── activity_eval/         #   산책과 급여 인증 평가 세트
 │   └── receipt/               #   영수증 OCR 사진, 1,000장 평가 데이터셋
 ├── design/                   # 앱 원본 로고, 화면 기획 이미지
-├── deploy/                   # nginx 설정 (docker-compose.yml 에서 사용)
+├── deploy/                   # nginx 설정 (docker-compose.yml), Modal 배포 (modal_app.py)
 ├── docs/archive/             # 이전 중복 프로젝트 메타데이터 보관
 ├── docker-compose.yml        # api + web(nginx) 배포
-├── render.yaml               # Render 무료 API 서버 배포 (프론트는 .github/workflows/pages.yml)
+├── render.yaml               # Render 무료 API 서버 (AI 없는 예비 구성)
 ├── LICENSE
 └── README.md
 ```
@@ -57,9 +57,9 @@ Docker가 있으면 PostgreSQL, API, 프론트를 한 번에 띄울 수 있습�
 ## 공개 주소 (무료 배포)
 
 - 앱: https://winoh0816.github.io/HelloPuppy/ (GitHub Pages)
-- API: Render 무료 웹 서비스, DB: Neon 무료 PostgreSQL
+- API: Modal (AI 사진 판별, 영수증 OCR 포함), DB: Neon 무료 PostgreSQL
 
-main에 병합하면 자동으로 다시 배포됩니다. 처음 설정 방법과 무료 구성의 한계(서버 잠들기, AI 판별 제외)는 [backend/README.md](backend/README.md#무료-url-배포-github-pages--render--neon)를 참고하세요.
+main에 병합하면 자동으로 다시 배포됩니다. 처음 설정 방법과 무료 구성의 한계(첫 접속 대기 등)는 [backend/README.md](backend/README.md#무료-url-배포-github-pages--modal--neon)를 참고하세요.
 
 ## 프로젝트 정보
 
