@@ -177,6 +177,43 @@
         return summary;
     }
 
+    // 멍뭉 플러스: 이번 달과 지난달을 분류별로 비교. 무료 회원에게는 안내만 보여 준다.
+    async function loadReport() {
+        const box = $("monthlyReport");
+        if (!box) return;
+        let report;
+        try {
+            report = await api.request("/api/receipts/report");
+        } catch (error) {
+            const note = el("p", "muted", "이번 달과 지난달 지출을 분류별로 비교하는 리포트는 멍뭉 플러스 혜택이에요. ");
+            const link = el("a", "", "30일 무료 체험하기 ›");
+            link.href = "plus.html";
+            note.append(link);
+            box.replaceChildren(note);
+            return;
+        }
+        const month = (key) => `${Number(key.slice(5))}월`;
+        const diff = (value) => value === 0 ? "변화 없음" : `${value > 0 ? "+" : "-"}${won(Math.abs(value))}`;
+        const head = el("p", "spend-report-head");
+        head.append(el("strong", "", `${month(report.this_month)} ${won(report.this_month_total)}`),
+            el("span", report.change > 0 ? "is-up" : report.change < 0 ? "is-down" : "", ` 지난달(${won(report.last_month_total)})보다 ${diff(report.change)}`));
+        if (!report.categories.length) {
+            box.replaceChildren(head, el("p", "muted", "이번 달과 지난달에 기록된 구매가 없어요."));
+            return;
+        }
+        const table = el("table", "spend-report-table");
+        const header = el("tr");
+        ["분류", month(report.last_month), month(report.this_month), "변화"].forEach((text) => header.append(el("th", "", text)));
+        table.append(header);
+        report.categories.forEach((row) => {
+            const tr = el("tr");
+            tr.append(el("td", "", row.category), el("td", "", won(row.last_month)), el("td", "", won(row.this_month)),
+                el("td", row.change > 0 ? "is-up" : row.change < 0 ? "is-down" : "", diff(row.change)));
+            table.append(tr);
+        });
+        box.replaceChildren(head, table);
+    }
+
     async function load() {
         if (!api?.isLoggedIn()) {
             window.location.href = "account.html";
@@ -191,6 +228,7 @@
             $("purchaseEmpty").hidden = !empty;
             $("purchaseBody").hidden = empty;
             status.textContent = summary.receipt_count ? "" : (empty ? "" : "아직 기록에 들어간 영수증이 없어요. 아래에서 품목 분류를 고치면 기록에 넣을 수 있어요.");
+            if (!empty) loadReport();
         } catch (error) {
             status.textContent = error.message;
         }

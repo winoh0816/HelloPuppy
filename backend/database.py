@@ -361,6 +361,19 @@ CREATE INDEX IF NOT EXISTS idx_posts_created ON community_posts(created_at DESC)
 CREATE INDEX IF NOT EXISTS idx_comments_post ON post_comments(post_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_place_recommendations_post ON community_place_recommendations(post_id);
 CREATE INDEX IF NOT EXISTS idx_points_user_created ON points_ledger(user_id, created_at DESC);
+
+-- 멍뭉 플러스 구독. 결제(PG) 연동 전이라 무료 체험(trial)으로만 시작한다.
+CREATE TABLE IF NOT EXISTS subscriptions (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL DEFAULT 'plus',
+    status TEXT NOT NULL,
+    started_at TEXT NOT NULL DEFAULT {NOW},
+    expires_at TEXT NOT NULL,
+    trial_used_at TEXT
+);
+
+-- 게시글을 고친 시각 (고친 적 없으면 NULL)
+ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS updated_at TEXT;
 """
 
 # Tables in the order foreign keys need them (used by the SQLite migration tool).

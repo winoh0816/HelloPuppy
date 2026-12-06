@@ -197,6 +197,26 @@ function startOCR() {
 
 function previewFeedingPhoto(event) { previewVerificationPhoto(event, "feeding"); }
 
+// 산책, 급여 인증: 갤러리 대신 앱 안 카메라로 지금 바로 찍는다 (지원하는 폰은 플래시를 켜야만 촬영 가능, flash-camera.js)
+function openVerificationCamera(activity) {
+    if (!window.HelloPuppyCamera) return;
+    const [statusId, previewId] = PHOTO_PREVIEW_IDS[activity];
+    window.HelloPuppyCamera.open(activity, (file, flash) => {
+        const preview = document.getElementById(previewId);
+        if (preview) {
+            if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+            preview.dataset.objectUrl = URL.createObjectURL(file);
+            preview.src = preview.dataset.objectUrl;
+        }
+        const status = document.getElementById(statusId);
+        if (status) status.textContent = flash === "on"
+            ? "플래시를 켜고 촬영했어요. AI 검증을 진행해 주세요."
+            : "촬영했어요. AI 검증을 진행해 주세요.";
+        const result = document.getElementById(`${activity}-result`);
+        if (result) result.hidden = true;
+    });
+}
+
 const PHOTO_PREVIEW_IDS = {
     walk: ["walk-photo-status", "walk-preview"],
     feeding: ["feeding-photo-status", "feeding-img"],
@@ -266,7 +286,7 @@ function renderVerificationResult(activity, result) {
     container.hidden = false;
     container.className = `verify-result ${result.verified ? "is-verified" : "is-rejected"}`;
     container.innerHTML = `<div class="verify-result-head"><strong>${result.verified ? "인증 성공" : "인증 실패"}</strong>
-        <span>${result.points_awarded ? `+${result.points_awarded}P` : "0P"}</span></div>
+        <span>${result.points_awarded ? `+${result.points_awarded + (result.bonus_awarded || 0)}P` : "0P"}</span></div>
         <p>${escapeShopText(result.message || "")}</p>${checks ? `<ul>${checks}</ul>` : ""}${result.fields ? renderReceiptDetails(result) : ""}`;
 }
 
@@ -275,7 +295,7 @@ async function verifyActivityPhoto(activity, inputId, statusId, endpoint = `/api
     const status = document.getElementById(statusId);
     const resultBox = document.getElementById(`${activity}-result`);
     if (resultBox) resultBox.hidden = true;
-    const file = input?.files?.[0];
+    const file = window.HelloPuppyCamera?.take(activity) || input?.files?.[0];
     if (!file) { if (status) status.textContent = "먼저 인증할 사진을 촬영해 주세요."; return; }
     if (!requireAccount()) return;
     const modal = document.getElementById("loading-modal");
@@ -312,8 +332,10 @@ async function verifyActivityPhoto(activity, inputId, statusId, endpoint = `/api
             if (message) message.textContent = note;
             return;
         }
+        window.HelloPuppyCamera?.clear(activity);  // 인증에 쓴 사진은 다시 보내지 않는다
+        const bonus = result.bonus_awarded ? ` + 연속 산책 보너스 ${result.bonus_awarded}P` : "";
         const success = result.points_awarded
-            ? `인증 성공! ${result.points_awarded}P 적립 (현재 ${Number(result.balance).toLocaleString("ko-KR")}P)`
+            ? `인증 성공! ${result.points_awarded}P${bonus} 적립 (현재 ${Number(result.balance).toLocaleString("ko-KR")}P)`
             : result.message;
         if (status) status.textContent = success;
         if (message) message.textContent = success;

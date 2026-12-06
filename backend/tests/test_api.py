@@ -151,7 +151,9 @@ def test_clinic_share_links_scope_revocation_and_isolation(postgres):
             "record_type": "other", "record_date": "2026-10-10", "image_id": image_id
         }).status_code == 404
 
-        assert client.post("/api/health/shares", headers=headers, json={"clinic_name": "병원", "hours": 100}).status_code == 422
+        # 72시간 넘는 링크는 멍뭉 플러스 혜택(최대 30일)
+        assert client.post("/api/health/shares", headers=headers, json={"clinic_name": "병원", "hours": 100}).status_code == 403
+        assert client.post("/api/health/shares", headers=headers, json={"clinic_name": "병원", "hours": 24 * 31}).status_code == 422
         assert client.post("/api/health/shares", headers=headers, json={"clinic_name": "병원", "scope": "admin"}).status_code == 422
         read_share = client.post("/api/health/shares", headers=headers, json={"clinic_name": "2번 동물병원", "scope": "read", "hours": 24})
         assert read_share.status_code == 200

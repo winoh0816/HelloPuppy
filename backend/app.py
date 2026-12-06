@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import kakao, purchases, receipt, storage, verification
+from . import kakao, purchases, receipt, rewards, storage, verification
 from .database import Connection, close_pool, db_connection, init_db, transaction
 from .health import (
     LIVING_ENVIRONMENTS, PROGRESSIONS, REGISTRATION_TYPES, SHARE_SCOPES, SPECIES,
@@ -38,21 +38,17 @@ MAX_IMAGE_PIXELS = 50_000_000  # iPhone 48MP photos (8064 x 6048) included
 ALLOWED_FORMATS = {"JPEG": "image/jpeg", "MPO": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp",
                    "HEIF": "image/jpeg", "AVIF": "image/jpeg"}
 ACTIVITY_LABELS = verification.ACTIVITY_LABELS
-ACTIVITY_POINTS = {"walk": 100, "feeding": 50}
-# 하루 포인트 지급 횟수 (산책 1일 2회, 급여 1일 3회). 초과분도 인증 기록은 남지만 포인트는 0
-DAILY_REWARD_LIMITS = {
-    "walk": int(os.getenv("HELLOPUPPY_WALK_DAILY_LIMIT", "2")),
-    "feeding": int(os.getenv("HELLOPUPPY_FEEDING_DAILY_LIMIT", "3")),
-}
+# 포인트 규칙(적립량, 하루/월 횟수, 월 한도, 멍뭉 플러스 1.5배)은 rewards.py 에 모여 있다.
+ACTIVITY_POINTS = {"walk": rewards.BASE_POINTS["walk"], "feeding": rewards.BASE_POINTS["feeding"]}
+DAILY_REWARD_LIMITS = rewards.DAILY_REWARD_LIMITS  # 같은 dict: 테스트가 바꾸면 규칙에도 반영된다
 MAX_PHOTO_AGE_HOURS = int(os.getenv("HELLOPUPPY_MAX_PHOTO_AGE_HOURS", "24"))
-RECEIPT_POINTS = int(os.getenv("HELLOPUPPY_RECEIPT_POINTS", "30"))
-RECEIPT_DAILY_LIMIT = int(os.getenv("HELLOPUPPY_RECEIPT_DAILY_LIMIT", "1"))
+RECEIPT_POINTS = rewards.BASE_POINTS["receipt"]
 RECEIPT_MAX_AGE_DAYS = int(os.getenv("HELLOPUPPY_RECEIPT_MAX_AGE_DAYS", "7"))
 DUPLICATE_HASH_DISTANCE = 6
 STARTING_POINTS = int(os.getenv("HELLOPUPPY_STARTING_POINTS", "0"))
 TOKEN_TTL_DAYS = int(os.getenv("HELLOPUPPY_TOKEN_TTL_DAYS", "30"))
 PBKDF2_ITERATIONS = 310_000
-MAX_SHARE_HOURS = 72
+MAX_SHARE_HOURS = rewards.PLUS_SHARE_HOURS  # 무료 회원은 72시간, 멍뭉 플러스는 30일까지 (create_health_share 에서 확인)
 # 로그인 시도 제한: 창(분) 안에 이메일별·IP별 실패가 한도에 닿으면 429 로 막는다.
 LOGIN_WINDOW_MINUTES = int(os.getenv("HELLOPUPPY_LOGIN_WINDOW_MINUTES", "15"))
 LOGIN_MAX_FAILURES_PER_EMAIL = int(os.getenv("HELLOPUPPY_LOGIN_MAX_FAILURES_PER_EMAIL", "5"))
@@ -234,6 +230,12 @@ class CommunityPostRequest(BaseModel):
     longitude: float | None = Field(default=None, ge=-180, le=180)
     image_id: int | None = Field(default=None, ge=1)  # one photo (older clients)
     image_ids: list[int] = Field(default_factory=list, max_length=MAX_POST_PHOTOS)  # photos in display order
+
+
+class CommunityPostUpdateRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    title: str = Field(default="", max_length=160)
+    body: str = Field(min_length=1, max_length=10000)
 
 
 class ProductRedeemRequest(BaseModel):
@@ -732,6 +734,10 @@ def _share_status(row: dict[str, Any]) -> str:
 def create_health_share(request: HealthShareRequest, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     if request.scope not in SHARE_SCOPES:
         raise HTTPException(status_code=422, detail="공유 권한 값이 올바르지 않습니다.")
+    with db_connection() as db:
+        plus = rewards.is_plus(db, int(user["id"]))
+    if request.hours > rewards.FREE_SHARE_HOURS and not plus:
+        raise HTTPException(status_code=403, detail=f"공유 링크는 {rewards.FREE_SHARE_HOURS}시간까지 만들 수 있어요. 멍뭉 플러스는 30일까지 가능해요.")
     token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     expires_at = (utc_now() + timedelta(hours=request.hours)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -853,12 +859,13 @@ def get_image(image_id: int, user: dict[str, Any] = Depends(get_current_user)) -
 def list_posts(limit: int = 50, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     safe_limit = max(1, min(limit, 100))
     with db_connection() as db:
-        rows = db.execute("""SELECT p.id,p.user_id,p.pet_id,p.category,p.title,p.body,p.location_name,p.latitude,p.longitude,p.image_id,p.created_at,u.display_name,
+        rows = db.execute("""SELECT p.id,p.user_id,p.pet_id,p.category,p.title,p.body,p.location_name,p.latitude,p.longitude,p.image_id,p.created_at,p.updated_at,
+            u.display_name,(p.user_id=%s) AS is_mine,
             COALESCE((SELECT array_agg(pi.image_id ORDER BY pi.position) FROM post_images pi WHERE pi.post_id=p.id),
                      CASE WHEN p.image_id IS NULL THEN ARRAY[]::integer[] ELSE ARRAY[p.image_id] END) AS image_ids,
             (SELECT COUNT(*) FROM post_likes l WHERE l.post_id=p.id) AS like_count,
             EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=%s) AS liked
-            FROM community_posts p JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT %s""", (user["id"], safe_limit)).fetchall()
+            FROM community_posts p JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT %s""", (user["id"], user["id"], safe_limit)).fetchall()
     return {"items": [dict(row) for row in rows]}
 
 
@@ -971,6 +978,17 @@ def create_post_comment(post_id: int, request: CommentRequest, user: dict[str, A
     return {"comment": dict(row)}
 
 
+@app.put("/api/community/posts/{post_id}")
+def update_post(post_id: int, request: CommunityPostUpdateRequest, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """The author changes the title and text of their own post (photos and place stay as they are)."""
+    with transaction() as db:
+        row = db.execute("UPDATE community_posts SET title=%s, body=%s, updated_at=%s WHERE id=%s AND user_id=%s RETURNING id,title,body,created_at,updated_at",
+                         (request.title, request.body, utc_iso(), post_id, user["id"])).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="게시글을 찾을 수 없거나 수정 권한이 없습니다.")
+    return {"post": dict(row)}
+
+
 @app.delete("/api/community/posts/{post_id}")
 def delete_post(post_id: int, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, bool]:
     with transaction() as db:
@@ -1042,9 +1060,7 @@ async def verify_photo(activity: str, photo: UploadFile = File(...), user: dict[
         checks = decision.checks + fraud_checks
         message = decision.message
 
-    # 3) 하루 보상 횟수 (서버 현지 날짜 기준)
-    local_midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-    day_start = local_midnight.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    # 3) 포인트: 하루 횟수, 이번 달 한도, 멍뭉 플러스 1.5배 (rewards.py, 한국 시간 기준)
     details = {
         "checks": checks,
         "scores": analysis.activity_scores if analysis else None,
@@ -1055,24 +1071,29 @@ async def verify_photo(activity: str, photo: UploadFile = File(...), user: dict[
         "sources": analysis.sources if analysis else [],
         "photo_taken_at": taken_at.isoformat() if taken_at else None,
     }
-    points_awarded = 0
+    points_awarded = bonus_awarded = 0
+    limit_note = ""
     with transaction() as db:
         account = _lock_points(db, user_id)  # 같은 사용자의 동시 요청이 하루 횟수를 함께 넘기지 않도록
         image_id = _store_image(db, user_id, f"verification_{activity}", photo.filename or "photo", mime, data, photo_hash)
-        rewarded_today = db.execute("""SELECT COUNT(*) AS count FROM points_ledger WHERE user_id=%s AND reason=%s AND delta>0 AND created_at>=%s""",
-                                    (user_id, f"{label} 인증", day_start)).fetchone()["count"]
         activity_id = db.execute("""INSERT INTO activity_logs(user_id,pet_id,activity,status,predicted,confidence,margin,image_id,details_json)
             SELECT %s,id,%s,%s,%s,%s,%s,%s,%s FROM pets WHERE user_id=%s RETURNING id""",
             (user_id, activity, "verified" if verified else "rejected", decision.predicted if decision else "",
              decision.confidence if decision else None, decision.margin if decision else None, image_id,
              json.dumps(details, ensure_ascii=False), user_id)).fetchone()["id"]
-        if verified and rewarded_today < DAILY_REWARD_LIMITS[activity]:
-            points_awarded = ACTIVITY_POINTS[activity]
-            balance = _award_points(db, user_id, points_awarded, f"{label} 인증", f"activity:{activity_id}")
-        else:
-            balance = int(account["balance"]) if account else 0
+        balance = int(account["balance"]) if account else 0
+        if verified:
+            points_awarded, limit_note = rewards.reward(db, user_id, activity)
+            if points_awarded:
+                balance = _award_points(db, user_id, points_awarded, rewards.REASONS[activity], f"activity:{activity_id}")
+            if activity == "walk" and rewards.walk_streak_ready(db, user_id):
+                bonus_awarded, _ = rewards.reward(db, user_id, rewards.STREAK)
+                if bonus_awarded:
+                    balance = _award_points(db, user_id, bonus_awarded, rewards.REASONS[rewards.STREAK], f"streak:{activity_id}")
     if verified and not points_awarded:
-        message += f" 오늘 {label} 포인트는 {DAILY_REWARD_LIMITS[activity]}회 모두 받았어요."
+        message += f" {limit_note}"
+    if bonus_awarded:
+        message += f" {rewards.STREAK_DAYS}일 연속 산책 보너스 {bonus_awarded}P도 받았어요!"
 
     return {
         "verified": verified, "activity": activity, "activity_label": label,
@@ -1082,7 +1103,7 @@ async def verify_photo(activity: str, photo: UploadFile = File(...), user: dict[
         "dog_detected": None if not decision or decision.dog_confidence is None else any(c["key"] == "dog" and c["passed"] for c in decision.checks),
         "dog_confidence": round(decision.dog_confidence, 4) if decision and decision.dog_confidence is not None else None,
         "scores": {key: round(value, 4) for key, value in analysis.activity_scores.items()} if analysis else {},
-        "checks": checks, "points_awarded": points_awarded, "balance": balance, "message": message,
+        "checks": checks, "points_awarded": points_awarded, "bonus_awarded": bonus_awarded, "balance": balance, "message": message,
     }
 
 
@@ -1133,14 +1154,11 @@ async def scan_receipt(photo: UploadFile = File(...), dataset_consent: bool = Fo
     checks = _receipt_checks(fields, len(lines), duplicate_receipt, duplicate_photo)
     verified = all(check["passed"] for check in checks)
 
-    local_midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-    day_start = local_midnight.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     points_awarded = 0
+    limit_note = ""
     with transaction() as db:
         account = _lock_points(db, user_id)  # 같은 사용자의 동시 요청이 하루 횟수를 함께 넘기지 않도록
         image_id = _store_image(db, user_id, "receipt", photo.filename or "receipt", mime, data, photo_hash)
-        rewarded_today = db.execute("""SELECT COUNT(*) AS count FROM points_ledger WHERE user_id=%s AND reason='영수증 리워드' AND delta>0 AND created_at>=%s""",
-                                    (user_id, day_start)).fetchone()["count"]
         # 구매 기록: 반려동물 구매이고 금액이 있으며 내 기록에 같은 영수증이 없으면 남긴다 (리워드 조건과 별개)
         logged_dup = purchases.is_logged_duplicate(db, user_id, fingerprint) or duplicate_photo
         in_log, log_reason = purchases.log_state(bool(fields.pet_keywords) or fields.pet_store, fields.pet_amount, logged_dup)
@@ -1154,16 +1172,16 @@ async def scan_receipt(photo: UploadFile = File(...), dataset_consent: bool = Fo
              int(fields.pet_store), fields.pet_amount, in_log, log_reason, int(dataset_consent), utc_iso() if dataset_consent else None)
         ).fetchone()["id"]
         purchases.save_items(db, receipt_id, user_id, fields.items)
-        if verified and rewarded_today < RECEIPT_DAILY_LIMIT:
-            points_awarded = RECEIPT_POINTS
-            balance = _award_points(db, user_id, points_awarded, "영수증 리워드", f"receipt:{receipt_id}")
-        else:
-            balance = int(account["balance"]) if account else 0
+        balance = int(account["balance"]) if account else 0
+        if verified:
+            points_awarded, limit_note = rewards.reward(db, user_id, rewards.RECEIPT)
+            if points_awarded:
+                balance = _award_points(db, user_id, points_awarded, rewards.REASONS[rewards.RECEIPT], f"receipt:{receipt_id}")
 
     if verified and points_awarded:
         message = f"영수증 인증에 성공해 {points_awarded}P를 받았어요."
     elif verified:
-        message = f"영수증은 확인했지만 오늘 영수증 리워드는 {RECEIPT_DAILY_LIMIT}회 모두 받았어요."
+        message = f"영수증은 확인했지만 포인트는 받지 못했어요. {limit_note}"
     else:
         message = "영수증을 확인하지 못했어요. 확인 필요: " + ", ".join(check["label"] for check in checks if not check["passed"])
     return {
@@ -1198,6 +1216,15 @@ def receipt_summary(months: int = 6, user: dict[str, Any] = Depends(get_current_
     """Pet-supply spending: total, monthly, by category and most bought products (logged receipts only)."""
     with db_connection() as db:
         return purchases.summary(db, int(user["id"]), max(1, min(months, 24)))
+
+
+@app.get("/api/receipts/report")
+def receipt_monthly_report(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """멍뭉 플러스: this month's pet-supply spending against last month, per category."""
+    with db_connection() as db:
+        if not rewards.is_plus(db, int(user["id"])):
+            raise HTTPException(status_code=403, detail="월간 지출 리포트는 멍뭉 플러스 혜택이에요.")
+        return purchases.monthly_report(db, int(user["id"]), rewards.now_kst().date())
 
 
 class ReceiptItemRequest(BaseModel):
@@ -1262,24 +1289,57 @@ def update_dataset_consent(receipt_id: int, request: DatasetConsentRequest, user
 @app.get("/api/missions/today")
 def missions_today(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     """Today's reward missions for the home screen: how many rewards each mission already paid out today."""
-    local_midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-    day_start = local_midnight.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-    reasons = {"walk": f"{ACTIVITY_LABELS['walk']} 인증", "feeding": f"{ACTIVITY_LABELS['feeding']} 인증", "receipt": "영수증 리워드"}
-    missions = [
-        {"key": "walk", "label": "산책 인증", "points": ACTIVITY_POINTS["walk"], "daily_limit": DAILY_REWARD_LIMITS["walk"], "page": "auth.html"},
-        {"key": "feeding", "label": "급여 인증", "points": ACTIVITY_POINTS["feeding"], "daily_limit": DAILY_REWARD_LIMITS["feeding"], "page": "feeding.html"},
-        {"key": "receipt", "label": "영수증 리워드", "points": RECEIPT_POINTS, "daily_limit": RECEIPT_DAILY_LIMIT, "page": "receipt.html"},
-    ]
+    pages = {"walk": "auth.html", "feeding": "feeding.html", "receipt": "receipt.html"}
     with db_connection() as db:
+        plus = rewards.is_plus(db, int(user["id"]))
         rows = db.execute("""SELECT reason, COUNT(*) AS count, SUM(delta) AS points FROM points_ledger
-            WHERE user_id=%s AND delta>0 AND created_at>=%s GROUP BY reason""", (user["id"], day_start)).fetchall()
+            WHERE user_id=%s AND delta>0 AND created_at>=%s GROUP BY reason""", (user["id"], rewards.day_start())).fetchall()
+        month = rewards.subscription_state(db, int(user["id"]))["points"]
     earned = {row["reason"]: (int(row["count"]), int(row["points"])) for row in rows}
-    for mission in missions:
-        count, _ = earned.get(reasons[mission["key"]], (0, 0))
-        mission["rewarded_today"] = count
-        mission["done"] = count >= mission["daily_limit"]
-    points_today = sum(earned.get(reason, (0, 0))[1] for reason in reasons.values())
-    return {"missions": missions, "points_today": points_today}
+    missions = []
+    for key, page in pages.items():
+        count, _ = earned.get(rewards.REASONS[key], (0, 0))
+        limit = rewards.DAILY_REWARD_LIMITS[key]
+        missions.append({"key": key, "label": rewards.REASONS[key], "points": rewards.points_for(key, plus), "daily_limit": limit,
+                         "page": page, "rewarded_today": count, "done": count >= limit})
+    points_today = sum(earned.get(reason, (0, 0))[1] for reason in rewards.REASONS.values())
+    return {"missions": missions, "points_today": points_today, "month": month, "plan": "plus" if plus else "free"}
+
+
+@app.get("/api/subscription")
+def get_subscription(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    with db_connection() as db:
+        return rewards.subscription_state(db, int(user["id"]))
+
+
+@app.post("/api/subscription/trial")
+def start_plus_trial(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """Start the free 멍뭉 플러스 trial (once per account). Paid plans need a payment provider, which is not connected yet."""
+    user_id = int(user["id"])
+    with transaction() as db:
+        _lock_points(db, user_id)  # one request at a time per user
+        row = rewards.subscription_row(db, user_id)
+        if row and row["trial_used_at"]:
+            raise HTTPException(status_code=409, detail="무료 체험은 계정마다 한 번만 할 수 있어요.")
+        now = utc_now()
+        expires = (now + timedelta(days=rewards.TRIAL_DAYS)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        started = now.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        db.execute("""INSERT INTO subscriptions(user_id,plan,status,started_at,expires_at,trial_used_at) VALUES(%s,'plus','trial',%s,%s,%s)
+            ON CONFLICT (user_id) DO UPDATE SET plan='plus', status='trial', started_at=EXCLUDED.started_at,
+                expires_at=EXCLUDED.expires_at, trial_used_at=EXCLUDED.trial_used_at""", (user_id, started, expires, started))
+        db.execute("INSERT INTO audit_logs(user_id,action,entity_type,entity_id) VALUES(%s,%s,%s,%s)", (user_id, "plus_trial_start", "subscription", user_id))
+        return rewards.subscription_state(db, user_id)
+
+
+@app.post("/api/subscription/cancel")
+def cancel_plus(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    user_id = int(user["id"])
+    with transaction() as db:
+        if not rewards.is_plus(db, user_id):
+            raise HTTPException(status_code=409, detail="이용 중인 멍뭉 플러스가 없어요.")
+        db.execute("UPDATE subscriptions SET status='canceled', expires_at=%s WHERE user_id=%s", (utc_iso(), user_id))
+        db.execute("INSERT INTO audit_logs(user_id,action,entity_type,entity_id) VALUES(%s,%s,%s,%s)", (user_id, "plus_cancel", "subscription", user_id))
+        return rewards.subscription_state(db, user_id)
 
 
 @app.get("/api/activity/logs")

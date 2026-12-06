@@ -124,6 +124,38 @@ def summary(db: Connection, user_id: int, months: int = 6, today: date | None = 
     }
 
 
+def monthly_report(db: Connection, user_id: int, today: date | None = None) -> dict[str, Any]:
+    """This month against last month, per category (멍뭉 플러스 월간 지출 리포트)."""
+    today = today or date.today()
+    this_key = f"{today.year:04d}-{today.month:02d}"
+    last_key = f"{today.year - 1:04d}-12" if today.month == 1 else f"{today.year:04d}-{today.month - 1:02d}"
+    receipts = db.execute("""SELECT id,purchased_date,created_at,pet_amount FROM receipts WHERE user_id=%s AND in_log=1""", (user_id,)).fetchall()
+    receipts = [row for row in receipts if _month(row) in (this_key, last_key)]
+    items = items_of(db, [row["id"] for row in receipts])
+    totals = {this_key: 0, last_key: 0}
+    counts = {this_key: 0, last_key: 0}
+    categories: dict[str, dict[str, int]] = defaultdict(lambda: {"this_month": 0, "last_month": 0})
+    for row in receipts:
+        key = _month(row)
+        column = "this_month" if key == this_key else "last_month"
+        totals[key] += int(row["pet_amount"] or 0)
+        counts[key] += 1
+        pet_items = [item for item in items.get(row["id"], []) if item["category"] != NOT_PET]
+        if not pet_items:
+            categories[UNKNOWN_ITEMS][column] += int(row["pet_amount"] or 0)
+        for item in pet_items:
+            categories[item["category"]][column] += int(item["amount"])
+    rows = [{"category": name, **value, "change": value["this_month"] - value["last_month"]} for name, value in categories.items()]
+    rows.sort(key=lambda r: (-r["this_month"], -r["last_month"]))
+    return {
+        "this_month": this_key, "last_month": last_key,
+        "this_month_total": totals[this_key], "last_month_total": totals[last_key],
+        "change": totals[this_key] - totals[last_key],
+        "this_month_receipts": counts[this_key], "last_month_receipts": counts[last_key],
+        "categories": rows,
+    }
+
+
 def backfill(db: Connection) -> int:
     """Receipts saved before the purchase log existed: rebuild items from the OCR text kept in raw_text."""
     rows = db.execute("SELECT id,user_id,raw_text,fingerprint FROM receipts WHERE log_reason IS NULL ORDER BY id").fetchall()

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko"><head><script>/* 로그인하지 않은 사람이 주소로 바로 들어오면(처음 방문, 로그아웃 후 재접속, 새로 연 탭) 항상 시작(로그인) 화면부터. 사이트 안에서 이동해 온 경우(시작 화면의 "로그인 없이 둘러보기", 다른 메뉴)만 홈을 그대로 보여 준다. */(function(){var site=location.origin+location.pathname.replace(/[^\/]*$/,"");var fromSite=(document.referrer||"").indexOf(site)===0;if(!localStorage.getItem("helloPuppyAccessToken")&&!fromSite)location.replace("start.html");})();</script><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#fffaf5"><title>안녕멍뭉 - 홈</title><link rel="stylesheet" href="assets/css/style.css?v=home-missions-1"><script src="assets/js/app.js" defer></script></head>
+<html lang="ko"><head><script>/* 로그인하지 않은 사람이 주소로 바로 들어오면(처음 방문, 로그아웃 후 재접속, 새로 연 탭) 항상 시작(로그인) 화면부터. 사이트 안에서 이동해 온 경우(시작 화면의 "로그인 없이 둘러보기", 다른 메뉴)만 홈을 그대로 보여 준다. */(function(){var site=location.origin+location.pathname.replace(/[^\/]*$/,"");var fromSite=(document.referrer||"").indexOf(site)===0;if(!localStorage.getItem("helloPuppyAccessToken")&&!fromSite)location.replace("start.html");})();</script><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#fffaf5"><title>안녕멍뭉 - 홈</title><link rel="stylesheet" href="assets/css/style.css?v=plus-1"><script src="assets/js/app.js?v=flash-1" defer></script></head>
 <body><div class="app-container">
 <header><h1><img class="brand-logo" src="assets/images/brand/puppy-app-icon.png" alt="">안녕멍뭉</h1><a href="mypage.html" aria-label="설정" style="text-decoration:none;font-size:22px"><img class="brand-icon" src="assets/images/brand/nav-settings.png" alt=""></a></header>
 <div class="content">
@@ -14,7 +14,7 @@
   <!-- 핵심 기능: 산책과 급여 인증. 화면 맨 위에 크게 두고, 오늘 적립 횟수를 서버에서 받아 보여 준다. -->
   <section class="core-missions" aria-label="오늘의 인증">
     <a class="core-mission core-mission--walk" href="auth.html" data-mission="walk">
-      <span class="core-mission-reward">+100P</span>
+      <span class="core-mission-reward" data-reward>+10P</span>
       <img class="core-mission-art" src="assets/images/brand/emoji-walk.png" alt="">
       <strong class="core-mission-title">산책 인증</strong>
       <span class="core-mission-desc">산책 사진 한 장이면 끝</span>
@@ -23,12 +23,12 @@
       <span class="core-mission-cta" data-cta><img src="assets/images/brand/icon-camera.png" alt="">지금 인증하기</span>
     </a>
     <a class="core-mission core-mission--feeding" href="feeding.html" data-mission="feeding">
-      <span class="core-mission-reward">+50P</span>
+      <span class="core-mission-reward" data-reward>+3P</span>
       <img class="core-mission-art" src="assets/images/brand/emoji-drink.png" alt="">
       <strong class="core-mission-title">급여 인증</strong>
       <span class="core-mission-desc">밥 먹는 사진을 찍어요</span>
-      <span class="core-mission-progress" data-progress aria-hidden="true"><i></i><i></i><i></i></span>
-      <span class="core-mission-status" data-status>하루 3번 적립</span>
+      <span class="core-mission-progress" data-progress aria-hidden="true"><i></i><i></i></span>
+      <span class="core-mission-status" data-status>하루 2번 적립</span>
       <span class="core-mission-cta" data-cta><img src="assets/images/brand/icon-camera.png" alt="">지금 인증하기</span>
     </a>
   </section>
@@ -37,7 +37,7 @@
   <section class="receipt-strip" aria-label="영수증 인증과 구매 기록">
     <a class="receipt-strip-main" href="receipt.html">
       <span class="receipt-strip-icon"><img src="assets/images/brand/icon-camera.png" alt=""></span>
-      <span><strong>영수증 인증 <em>+30P</em></strong><small>펫샵 영수증을 찍으면 구매 기록도 남아요</small></span>
+      <span><strong>영수증 인증 <em id="receiptReward">+30P</em></strong><small>펫샵 영수증을 찍으면 구매 기록도 남아요</small></span>
     </a>
     <a class="receipt-strip-log" href="purchases.html">
       <small>구매 기록</small>
@@ -53,6 +53,11 @@
   </section>
 
   <div class="section-heading">🌱 반려견 관리</div>
+  <a class="health-shortcut plus-shortcut" href="plus.html">
+    <span class="health-shortcut-icon" aria-hidden="true">⭐</span>
+    <span><strong>멍뭉 플러스</strong><small id="homePlusNote">포인트 1.5배, 병원 공유 30일, 월간 지출 리포트</small></span>
+    <span class="health-shortcut-arrow">›</span>
+  </a>
   <a class="health-shortcut" href="health.html">
     <span class="health-shortcut-icon"><img src="assets/images/brand/icon-heart.png" alt=""></span>
     <span><strong>동물병원 건강 요약</strong><small>병원 방문 전 반려견 정보와 생활 기록을 준비해요</small></span>
@@ -77,4 +82,4 @@
   <a href="shop.html" class="nav-item"><span class="nav-icon"><img src="assets/images/brand/icon-bone.png" alt=""></span>상점</a>
   <a href="feed.html" class="nav-item"><span class="nav-icon"><img src="assets/images/brand/nav-community.png" alt=""></span>커뮤니티</a>
   <a href="mypage.html" class="nav-item"><span class="nav-icon"><img src="assets/images/brand/nav-settings.png" alt=""></span>설정</a>
-</nav><script src="assets/js/api-client.js"></script><script src="assets/js/map-config.js"></script><script src="assets/js/home-map-preview.js?v=map-heart-markers-1"></script><script src="assets/js/home-community.js?v=latest-post"></script><script src="assets/js/home-missions.js?v=1"></script></div></body></html>
+</nav><script src="assets/js/api-client.js"></script><script src="assets/js/map-config.js"></script><script src="assets/js/home-map-preview.js?v=map-heart-markers-1"></script><script src="assets/js/home-community.js?v=latest-post"></script><script src="assets/js/home-missions.js?v=plus-1"></script></div></body></html>

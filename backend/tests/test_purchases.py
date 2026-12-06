@@ -160,5 +160,5 @@ def test_purchase_log_summary_editing_consent_and_export(postgres, tmp_path, mon
         missions = client.get("/api/missions/today", headers=headers).json()
         by_key = {m["key"]: m for m in missions["missions"]}
         assert by_key["receipt"]["rewarded_today"] == 1 and by_key["receipt"]["done"]
-        assert by_key["walk"] == {**by_key["walk"], "rewarded_today": 0, "done": False, "daily_limit": 2, "points": 100}
+        assert by_key["walk"] == {**by_key["walk"], "rewarded_today": 0, "done": False, "daily_limit": 2, "points": 10}
         assert missions["points_today"] == 30
