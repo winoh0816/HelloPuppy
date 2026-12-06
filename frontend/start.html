@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#fffaf5">
+    <title>안녕멍뭉 - 시작하기</title>
+    <link rel="stylesheet" href="assets/css/style.css?v=start-1">
+    <script>
+        // 이미 로그인했다면 시작 화면을 건너뛰고 홈으로
+        if (localStorage.getItem("helloPuppyAccessToken")) location.replace("index.html");
+    </script>
+</head>
+<body>
+<div class="app-container start-screen">
+    <main class="start-main">
+        <img class="start-hero" src="assets/images/brand/emoji-hello.png" alt="손을 흔드는 안녕멍뭉 강아지">
+        <h1 class="start-title">안녕멍뭉<img src="assets/images/brand/icon-paw.png" alt=""></h1>
+        <p class="start-slogan">우리, 오늘도 좋은 산책<br>함께할까?</p>
+
+        <div class="start-actions">
+            <button type="button" class="start-btn start-btn-kakao" data-provider="kakao">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#191919" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.77 1.86 5.2 4.66 6.58-.2.73-.74 2.67-.85 3.08-.13.51.19.5.4.37.16-.11 2.6-1.77 3.66-2.49.7.1 1.41.15 2.13.15 5.52 0 10-3.48 10-7.69S17.52 3 12 3z"/></svg>
+                카카오로 시작하기
+            </button>
+            <button type="button" class="start-btn start-btn-google" data-provider="google">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.63h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.8z"/>
+                    <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.28v3.11A12 12 0 0 0 12 24z"/>
+                    <path fill="#FBBC05" d="M5.29 14.28A7.2 7.2 0 0 1 4.91 12c0-.79.14-1.56.38-2.28V6.61H1.28a12 12 0 0 0 0 10.78l4.01-3.11z"/>
+                    <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.28 6.61l4.01 3.11C6.23 6.88 8.88 4.77 12 4.77z"/>
+                </svg>
+                Google로 시작하기
+            </button>
+            <a class="start-btn start-btn-email" href="account.html?mode=register">
+                <img src="assets/images/brand/icon-paw.png" alt="">
+                이메일로 직접 가입하기
+            </a>
+        </div>
+
+        <p class="start-login">이미 계정이 있나요? <a href="account.html?mode=login">로그인</a></p>
+        <p id="startNotice" class="start-notice" role="status" hidden></p>
+        <button type="button" class="start-guest" id="startGuest">로그인 없이 둘러보기</button>
+    </main>
+</div>
+<script>
+    (function () {
+        "use strict";
+        const notice = document.getElementById("startNotice");
+        const names = { kakao: "카카오", google: "Google" };
+        // 소셜 로그인은 앱 키(카카오 디벨로퍼스, Google Cloud)를 등록한 뒤 연결한다. 그 전까지는 안내만 보여 준다.
+        document.querySelectorAll("[data-provider]").forEach((button) => {
+            button.addEventListener("click", () => {
+                notice.textContent = `${names[button.dataset.provider]} 로그인은 준비 중이에요. 지금은 이메일로 가입해 주세요.`;
+                notice.hidden = false;
+            });
+        });
+        document.getElementById("startGuest").addEventListener("click", () => {
+            sessionStorage.setItem("helloPuppyGuest", "1");
+            location.href = "index.html";
+        });
+    })();
+</script>
+</body>
+</html>

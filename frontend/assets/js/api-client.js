@@ -35,10 +35,39 @@
         return URL.createObjectURL(await response.blob());
     }
 
+    // Phone photos: iPhone HEIC files can come with an empty file.type, so the name is checked too.
+    const PHOTO_NAME = /\.(jpe?g|png|webp|heic|heif|avif)$/i;
+    function isPhoto(file) {
+        return Boolean(file) && ((file.type || "").startsWith("image/") || PHOTO_NAME.test(file.name || ""));
+    }
+
+    // Shrink a photo larger than maxBytes before uploading (e.g. Galaxy 50MP+ JPEGs). Browsers that cannot decode the
+    // file (HEIC outside Safari) get the original back, and the server converts it.
+    async function shrinkPhoto(file, maxBytes, maxSide = 2560) {
+        if (!file || file.size <= maxBytes || typeof createImageBitmap !== "function") return file;
+        try {
+            const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+            const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(bitmap.width * scale);
+            canvas.height = Math.round(bitmap.height * scale);
+            canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            if (bitmap.close) bitmap.close();
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+            if (!blob || blob.size >= file.size) return file;
+            const name = (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg";
+            return new File([blob], name, { type: "image/jpeg" });
+        } catch (error) {
+            return file;
+        }
+    }
+
     window.HelloPuppyAPI = {
         baseUrl: API_BASE,
         request,
         imageUrl,
+        isPhoto,
+        shrinkPhoto,
         token: () => localStorage.getItem(TOKEN_KEY),
         setToken: (token) => localStorage.setItem(TOKEN_KEY, token),
         clearToken: () => localStorage.removeItem(TOKEN_KEY),
@@ -50,7 +79,7 @@
             try { if (localStorage.getItem(TOKEN_KEY)) await request("/api/auth/logout", { method: "POST" }); }
             catch (error) { console.warn("서버 로그아웃 처리:", error.message); }
             localStorage.removeItem(TOKEN_KEY);
-            window.location.href = "account.html";
+            window.location.href = "start.html";
         }
     };
 })();

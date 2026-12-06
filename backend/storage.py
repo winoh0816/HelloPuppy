@@ -22,6 +22,12 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
+try:  # iPhone photos are HEIC by default and Galaxy's "high efficiency" photos are HEIF: let Pillow open them
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:  # optional: without it HEIC uploads are rejected with a clear message
+    pass
+
 DEFAULT_MEDIA_DIR = Path(__file__).parent / "data" / "media"
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}

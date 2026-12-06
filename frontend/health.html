@@ -116,7 +116,7 @@
                     <label>경과
                         <select name="progression"><option value="">선택</option><option value="better">좋아지는 중</option><option value="same">비슷함</option><option value="worse">나빠지는 중</option><option value="fluctuating">좋아졌다 나빠졌다 함</option></select>
                     </label>
-                    <label>증상 사진 (선택)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                    <label>증상 사진 (선택)<input name="photo" type="file" accept="image/*,.heic,.heif"></label>
                     <label class="health-form-wide">집에서 한 조치, 먹인 약<textarea name="home_care" rows="2" maxlength="1000" placeholder="예: 반나절 금식, 사람 지사제 먹이지 않음"></textarea></label>
                     <label class="health-form-wide">최근 변화<textarea name="recent_changes" rows="2" maxlength="1000" placeholder="사료, 간식 변경, 이사, 여행, 애견카페, 호텔 등 다른 동물 접촉"></textarea></label>
                     <fieldset class="health-form-wide health-system-fieldset">
@@ -187,7 +187,7 @@
                 <div class="health-form-grid" id="recordTypeFields"></div>
                 <div class="health-form-grid">
                     <label class="health-form-wide">메모<textarea name="notes" rows="2" maxlength="2000" placeholder="병원 안내를 그대로 옮겨 적어 주세요."></textarea></label>
-                    <label class="health-form-wide">사진 첨부 (진단서, 검사결과지, 처방전, 선택)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                    <label class="health-form-wide">사진 첨부 (진단서, 검사결과지, 처방전, 선택)<input name="photo" type="file" accept="image/*,.heic,.heif"></label>
                 </div>
                 <div class="health-form-actions"><button class="health-secondary-btn" type="button" id="cancelRecordButton">취소</button><button class="health-primary-btn" type="submit">기록 저장</button></div>
             </form>

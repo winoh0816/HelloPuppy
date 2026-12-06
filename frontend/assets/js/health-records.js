@@ -21,8 +21,9 @@
     async function uploadHealthPhoto(form) {
         const file = form.elements.namedItem("photo")?.files?.[0];
         if (!file) return null;
+        const upload = await window.HelloPuppyAPI.shrinkPhoto(file, 12 * 1024 * 1024);  // server limit 12MB
         const body = new FormData();
-        body.append("photo", file);
+        body.append("photo", upload, upload.name);
         const result = await api("/api/uploads?purpose=health", { method: "POST", body });
         return result.image_id;
     }

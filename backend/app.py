@@ -31,8 +31,11 @@ from .health import (
 ROOT = Path(__file__).resolve().parents[1]
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 MAX_COMMUNITY_UPLOAD_BYTES = 50 * 1024 * 1024
-MAX_IMAGE_PIXELS = 30_000_000
-ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+MAX_IMAGE_PIXELS = 50_000_000  # iPhone 48MP photos (8064 x 6048) included
+# Pillow format name -> format the photo is stored in. Phones: iPhone saves HEIC (Pillow: HEIF) by default, Galaxy can
+# save HEIF, and many phone JPEGs carry a multi-picture block that Pillow reports as MPO. Browsers show all as JPEG.
+ALLOWED_FORMATS = {"JPEG": "image/jpeg", "MPO": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp",
+                   "HEIF": "image/jpeg", "AVIF": "image/jpeg"}
 ACTIVITY_LABELS = verification.ACTIVITY_LABELS
 ACTIVITY_POINTS = {"walk": 100, "feeding": 50}
 # 하루 포인트 지급 횟수 (산책 1일 2회, 급여 1일 3회). 초과분도 인증 기록은 남지만 포인트는 0
@@ -244,10 +247,11 @@ def _decode_image(data: bytes, max_bytes: int = MAX_UPLOAD_BYTES) -> tuple[Image
     try:
         image = Image.open(io.BytesIO(data))
         if image.format not in ALLOWED_FORMATS:
-            raise HTTPException(status_code=415, detail="JPEG, PNG, WEBP 사진만 지원합니다.")
-        if image.width < 64 or image.height < 64 or image.width * image.height > 30_000_000:
+            raise HTTPException(status_code=415, detail="JPEG, PNG, WEBP, HEIC(아이폰) 사진만 지원합니다.")
+        if image.width < 64 or image.height < 64 or image.width * image.height > MAX_IMAGE_PIXELS:
             raise HTTPException(status_code=400, detail="사진 크기가 지원 범위를 벗어났습니다.")
-        mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}[image.format]
+        # the stored copy is re-encoded in this format (storage.strip_metadata): HEIC/AVIF/MPO become JPEG
+        mime = ALLOWED_FORMATS[image.format]
         image.verify()
         image = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
         return image, mime
