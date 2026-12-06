@@ -43,6 +43,8 @@ def _get_pool() -> ConnectionPool:
             _pool = ConnectionPool(
                 url, min_size=1, max_size=int(os.getenv("HELLOPUPPY_DB_POOL_SIZE", "10")),
                 kwargs={"row_factory": dict_row}, timeout=15, open=True,
+                # 쉬는 동안 끊긴 연결(예: Neon 무료 DB 는 5분 쉬면 잠들며 연결을 끊는다)을 건네지 않고 새로 연결한다
+                check=ConnectionPool.check_connection,
             )
             _pool_url = url
         return _pool
@@ -145,6 +147,13 @@ CREATE TABLE IF NOT EXISTS images (
     original_name TEXT NOT NULL DEFAULT '',
     storage_path TEXT NOT NULL DEFAULT '',
     perceptual_hash TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT {NOW}
+);
+
+-- 디스크가 유지되지 않는 서버(HELLOPUPPY_MEDIA_STORE=db)에서만 쓴다: 사진 바이트를 images.storage_path('db/...')로 찾는다.
+CREATE TABLE IF NOT EXISTS image_blobs (
+    storage_path TEXT PRIMARY KEY,
+    data BYTEA NOT NULL,
     created_at TEXT NOT NULL DEFAULT {NOW}
 );
 

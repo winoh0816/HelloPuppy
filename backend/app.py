@@ -258,8 +258,8 @@ def _decode_image(data: bytes, max_bytes: int = MAX_UPLOAD_BYTES) -> tuple[Image
 
 
 def _store_image(db: Connection, user_id: int, purpose: str, filename: str, mime: str, data: bytes, perceptual_hash: str = "") -> int:
-    """Save the photo without its EXIF/GPS metadata as a file (storage.py) and record it in images."""
-    storage_path = storage.save_image(data, mime)
+    """Save the photo without its EXIF/GPS metadata (storage.py: a file, or the database) and record it in images."""
+    storage_path = storage.save_image(data, mime, db)
     row = db.execute(
         "INSERT INTO images(user_id,purpose,mime_type,original_name,storage_path,perceptual_hash) VALUES(%s,%s,%s,%s,%s,%s) RETURNING id",
         (user_id, purpose, mime, Path(filename).name[:255], storage_path, perceptual_hash)

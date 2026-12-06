@@ -1,0 +1,42 @@
+# Render 블루프린트: 백엔드 API 를 Render 무료 웹 서비스로 배포한다.
+#   프론트엔드: GitHub Pages (.github/workflows/pages.yml)   DB: Neon 무료 PostgreSQL
+# 처음 한 번: Render 대시보드 > New > Blueprint > 이 저장소 선택 > HELLOPUPPY_DATABASE_URL 에 Neon 접속 주소 입력.
+# 그 뒤로는 main 에 병합될 때마다 자동으로 다시 배포된다 (backend/ 또는 이 파일이 바뀐 경우만).
+#
+# 무료 서버의 한계
+# - 15분 동안 요청이 없으면 잠들고, 다음 요청 때 깨어나는 데 약 1분 걸린다.
+# - 디스크가 유지되지 않아 사진은 DB(image_blobs)에 저장한다 (HELLOPUPPY_MEDIA_STORE=db).
+# - 메모리가 작아 AI 판별(torch, CLIP, YOLO)과 영수증 OCR 패키지는 설치하지 않는다 (requirements.txt 만).
+#   이 기능들은 "모델이 준비되지 않았다"는 안내를 돌려주고, 나머지 기능은 그대로 동작한다.
+services:
+  - type: web
+    name: hellopuppy-api
+    runtime: python
+    plan: free
+    region: singapore          # 한국과 가장 가까운 지역
+    branch: main
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - backend/**
+        - render.yaml
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.app:app --host 0.0.0.0 --port $PORT --proxy-headers
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: FORWARDED_ALLOW_IPS           # uvicorn: Render 프록시가 보낸 https 와 클라이언트 주소 헤더를 믿는다
+        value: "*"
+      - key: HELLOPUPPY_DATABASE_URL       # Neon 접속 주소 (비밀번호 포함). 저장소에 넣지 않고 Render 화면에서만 입력한다.
+        sync: false
+      - key: HELLOPUPPY_FRONTEND_ORIGIN    # GitHub Pages 주소 (경로 없이). 다른 주소에서 오는 요청은 브라우저가 막는다.
+        value: https://winoh0816.github.io
+      - key: HELLOPUPPY_TRUST_PROXY        # Render 프록시가 넣는 X-Forwarded-For 로 로그인 시도 제한의 IP 를 본다
+        value: "1"
+      - key: HELLOPUPPY_MEDIA_STORE
+        value: db
+      - key: HELLOPUPPY_MEDIA_MAX_SIDE     # 큰 사진은 긴 변 1600px 로 줄여 무료 DB 용량(1GB)을 아낀다
+        value: "1600"
+      - key: HELLOPUPPY_DB_POOL_SIZE
+        value: "5"

@@ -25,6 +25,7 @@ HelloPuppy/
 ├── deploy/                   # nginx 설정 (docker-compose.yml 에서 사용)
 ├── docs/archive/             # 이전 중복 프로젝트 메타데이터 보관
 ├── docker-compose.yml        # api + web(nginx) 배포
+├── render.yaml               # Render 무료 API 서버 배포 (프론트는 .github/workflows/pages.yml)
 ├── LICENSE
 └── README.md
 ```
@@ -52,6 +53,13 @@ HelloPuppy/
 Python 환경 구성, PostgreSQL 데이터 저장, 계정 API, 활동 분류 학습 및 백엔드 실행 방법은 [backend/README.md](backend/README.md)를 참고하세요. 백엔드 명령은 저장소 루트에서 실행합니다. 데이터는 PostgreSQL(무료 오픈소스)에 저장하며, 접속 주소는 `HELLOPUPPY_DATABASE_URL`로 정합니다.
 
 Docker가 있으면 PostgreSQL, API, 프론트를 한 번에 띄울 수 있습니다: `docker compose up -d --build` → http://localhost:8080 (자세한 내용은 [backend/README.md](backend/README.md#docker-배포)).
+
+## 공개 주소 (무료 배포)
+
+- 앱: https://winoh0816.github.io/HelloPuppy/ (GitHub Pages)
+- API: Render 무료 웹 서비스, DB: Neon 무료 PostgreSQL
+
+main에 병합하면 자동으로 다시 배포됩니다. 처음 설정 방법과 무료 구성의 한계(서버 잠들기, AI 판별 제외)는 [backend/README.md](backend/README.md#무료-url-배포-github-pages--render--neon)를 참고하세요.
 
 ## 프로젝트 정보
 
